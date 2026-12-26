@@ -28,10 +28,10 @@ function renderStats(){
  drawBars('analysisBars',[['Analizadas',analyzed],['Pendientes',tracks.length-analyzed],['Favoritas',tracks.filter(r=>r.favorite).length]]);
 }
 function filtered(){
- const q=norm(e('search').value).trim().split(/\s+/).filter(Boolean),g=e('genre').value,era=e('era').value;
+ const q=norm(e('search').value).trim().split(/\s+/).filter(Boolean),g=e('genre').value,era=e('era').value,album=e('album').value;
  const list=tracks.map(r=>({r,v:db.values(r)})).filter(({r,v})=>{
   if(tab==='analyzed'&&!r.analysis?.at||tab==='pending'&&r.analysis?.at||tab==='favorites'&&!r.favorite)return false;
-  if(g&&v.genre!==g||era&&v.era!==era)return false;
+  if(g&&v.genre!==g||era&&v.era!==era||album&&v.album!==album)return false;
   return q.every(p=>norm([r.name,...(r.paths||[]),...Object.values(v)].join(' ')).includes(p));
  });
  const order=e('sort').value;
@@ -39,6 +39,7 @@ function filtered(){
  return list;
 }
 function renderRows(){
+ const g=e('genre').value;choices('album',[...new Set(tracks.map(db.values).filter(v=>!g||v.genre===g).map(v=>v.album).filter(Boolean))].sort(coll.compare),'Todos');
  const list=filtered(),pages=Math.max(1,Math.ceil(list.length/pageSize));page=Math.max(0,Math.min(page,pages-1));
  e('count').textContent=nf.format(list.length)+' de '+nf.format(tracks.length)+' canciones';
  e('rows').replaceChildren();e('empty').hidden=!!list.length;e('pager').hidden=list.length<=pageSize;
@@ -46,7 +47,7 @@ function renderRows(){
  const fragment=document.createDocumentFragment();
  for(const {r,v} of list.slice(page*pageSize,(page+1)*pageSize)){
   const tr=$('tr'),main=$('td'),track=$('div',null,'track'),disc=$('div',null,'disc'),info=$('div');
-  info.style.minWidth='0';info.append($('span',v.title,'tracktitle'),$('span',v.artist||r.name,'artist'),$('span',[v.genre||'Sin género',v.era||'',v.bpm?fmt(v.bpm,'BPM'):'',v.camelot||'',v.bitrate?fmt(v.bitrate,'kbps'):'',r.analysis?.at?'Analizada':'Pendiente'].filter(Boolean).join(' · '),'mobile-meta'));track.append(disc,info);main.append(track);tr.append(main);
+  info.style.minWidth='0';info.append($('span',v.title,'tracktitle'),$('span',v.artist||r.name,'artist'),$('span',[v.genre||'Sin género',v.era||'',v.bpm?fmt(v.bpm,'BPM'):'',v.camelot||'',v.bitrate?fmt(v.bitrate,'kbps'):'',r.analysis?.at?'Analizada':'Pendiente'].filter(Boolean).join(' · '),'mobile-meta'));track.append(disc,info);main.append(track);tr.append(main,$('td',duration(v.duration)),$('td',v.album||'—'));
   const genre=$('td');genre.append($('span',v.genre||'—'),$('span',v.era||v.year||'','artist'));tr.append(genre);
   const tempo=$('td',fmt(v.bpm));tempo.title=r.overrides&&'bpm'in r.overrides?'Editado en catálogo':r.tags?.bpm?'Etiqueta ID3':'Estimación del analizador';tr.append(tempo,$('td',v.key||'—'));
   const key=$('td');key.append($('span',v.camelot||'—',v.camelot?'code':''));tr.append(key);
@@ -54,9 +55,9 @@ function renderRows(){
   const state=$('td');state.append($('span',r.analysis?.at?(r.analysis.state||'Analizada'):'Pendiente',r.analysis?.at?'state done':'state'));tr.append(state);
   const cell=$('td'),action=$('div',null,'rowactions'),fav=$('button',r.favorite?'★':'☆','star'+(r.favorite?' on':'')),edit=$('button','Ver ficha');
   fav.type='button';fav.title=r.favorite?'Quitar de favoritas':'Añadir a favoritas';fav.setAttribute('aria-label',fav.title);fav.onclick=async()=>{try{await db.favorite(r.id);await refresh()}catch(err){status(err.message,true)}};
-  edit.type='button';edit.onclick=()=>openDetail(r.id);action.append(fav,edit);cell.append(action);tr.append(cell);fragment.append(tr)
+  edit.type='button';edit.onclick=()=>openDetail(r.id);const play=$('button','▶'),add=$('button','＋');play.type=add.type='button';play.title='Reproducir';add.title='Añadir a lista';play.setAttribute('aria-label','Reproducir '+v.title);add.setAttribute('aria-label','Añadir a lista '+v.title);play.onclick=()=>window.FHLibraryDesk?.play(r.id,'catalog');add.onclick=()=>window.FHLibraryDesk?.add(r.id);action.append(play,add,fav,edit);cell.append(action);tr.append(cell);fragment.append(tr)
  }
- e('rows').append(fragment);e('page').textContent='Página '+(page+1)+' de '+pages;e('prev').disabled=page===0;e('next').disabled=page>=pages-1;
+ e('rows').append(fragment);e('page').textContent='Página '+(page+1)+' de '+pages;e('prev').disabled=page===0;e('next').disabled=page>=pages-1;window.FHLibraryDesk?.render(tracks,list.map(({r})=>r.id));
 }
 async function refresh(){
  const version=++refreshVersion;
@@ -65,17 +66,17 @@ async function refresh(){
 }
 function schedule(){clearTimeout(timer);if(!busy)timer=setTimeout(refresh,240)}
 window.addEventListener('fh-library-change',schedule);window.addEventListener('focus',schedule);document.addEventListener('visibilitychange',()=>{if(!document.hidden)schedule()});
-e('search').oninput=()=>{page=0;renderRows()};for(const id of ['genre','era','sort'])e(id).onchange=()=>{page=0;renderRows()};
+e('search').oninput=()=>{page=0;renderRows()};for(const id of ['genre','album','era','sort'])e(id).onchange=()=>{page=0;renderRows()};
 for(const b of e('tabs').querySelectorAll('[data-tab]'))b.onclick=()=>{tab=b.dataset.tab;page=0;e('tabs').querySelectorAll('button').forEach(x=>x.classList.toggle('active',x===b));renderRows()};
 e('prev').onclick=()=>{page--;renderRows()};e('next').onclick=()=>{page++;renderRows()};
-e('emptyAction').onclick=()=>{if(!tracks.length){e('files').click();return}tab='all';e('tabs').querySelectorAll('button').forEach(b=>b.classList.toggle('active',b.dataset.tab==='all'));e('search').value=e('genre').value=e('era').value='';page=0;renderRows()};
-e('pickFiles').onclick=()=>e('files').click();e('pickFolder').onclick=()=>e('folder').click();e('stop').onclick=()=>{stop=true;e('stop').disabled=true};
+e('emptyAction').onclick=()=>{if(!tracks.length){if(window.FHLibraryDesk)window.FHLibraryDesk.pick(false);else e('files').click();return}tab='all';e('tabs').querySelectorAll('button').forEach(b=>b.classList.toggle('active',b.dataset.tab==='all'));e('search').value=e('genre').value=e('album').value=e('era').value='';page=0;renderRows()};
+e('pickFiles').onclick=()=>window.FHLibraryDesk?window.FHLibraryDesk.pick(false):e('files').click();e('pickFolder').onclick=()=>window.FHLibraryDesk?window.FHLibraryDesk.pick(true):e('folder').click();e('stop').onclick=()=>{stop=true;e('stop').disabled=true};
 function lock(v){busy=v;for(const id of ['pickFiles','pickFolder','emptyAction','restore','backup','csv'])e(id).disabled=v;e('progress').hidden=!v}
 async function loadFiles(fileList){
- const files=Array.from(fileList).filter(f=>/\.mp3$/i.test(f.name));if(!files.length){status('No se encontraron archivos MP3.');return}if(busy)return;
+ const files=Array.from(fileList).map(x=>x.file?x:{file:x,handle:null}).filter(x=>/\.mp3$/i.test(x.file.name));if(!files.length){status('No se encontraron archivos MP3.');return}if(busy)return;
  let added=0,errors=0,processed=0;stop=false;e('stop').disabled=false;lock(true);e('progressBar').max=files.length;e('progressBar').value=0;
  status('Registrando etiquetas y huellas de archivo. No se modificarán los MP3.');
- try{for(const f of files){if(stop)break;e('progressText').textContent=processed+' / '+files.length;try{await db.capture(f);added++}catch(err){errors++;console.warn('Importación de pista',err)}processed++;e('progressBar').value=processed}}
+ try{for(const {file:f,handle} of files){if(stop)break;e('progressText').textContent=processed+' / '+files.length;try{const record=await db.capture(f);await window.FHLibraryDesk?.remember(record.id,f,handle);added++}catch(err){errors++;console.warn('Importación de pista',err)}processed++;e('progressBar').value=processed}}
  finally{lock(false);await refresh();status(added+' archivos registrados/actualizados'+(errors?' · '+errors+' no pudieron leerse':'')+(stop?' · Importación detenida':'')+'. Los archivos idénticos se consolidan por huella SHA-256.',errors>0)}
 }
 for(const id of ['files','folder'])e(id).onchange=async()=>{const files=Array.from(e(id).files);e(id).value='';await loadFiles(files)};
@@ -91,10 +92,11 @@ e('cancelEdit').onclick=()=>e('detail').close();e('editForm').onsubmit=async ev=
 e('removeTrack').onclick=async()=>{if(!confirm('¿Quitar esta pista del catálogo? El archivo MP3 no se borrará.'))return;try{await db.remove(editId);e('detail').close();await refresh();status('Registro eliminado. MP3 intacto.')}catch(err){status(err.message,true)}};
 function download(content,type,name){const blob=new Blob([content],{type}),url=URL.createObjectURL(blob),a=$('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),2000)}
 const date=()=>new Date().toISOString().slice(0,10);
-e('backup').onclick=async()=>{try{const tracks=await db.all();download(JSON.stringify({format:'ferhugar-music-library-v1',exportedAt:new Date().toISOString(),tracks},null,2),'application/json','Ferhugar_Music_Library_'+date()+'.json');status('Copia JSON preparada.')}catch(err){status(err.message,true)}};
-e('restore').onclick=()=>e('backupFile').click();e('backupFile').onchange=async()=>{const f=e('backupFile').files[0];e('backupFile').value='';if(!f||busy)return;try{if(f.size>100*1024*1024)throw Error('Copia demasiado grande.');const a=JSON.parse(await f.text());if(!confirm('¿Combinar esta copia con la biblioteca actual? Se conservan las fichas más recientes.'))return;lock(true);e('stop').hidden=true;e('progressText').textContent='Combinando copia…';e('progressBar').removeAttribute('value');const n=await db.mergeBackup(a);status(n+' registros incorporados o actualizados.')}catch(err){status(err.message,true)}finally{lock(false);e('stop').hidden=false;await refresh()}};
+e('backup').onclick=async()=>{try{const tracks=await db.all();download(JSON.stringify({format:'ferhugar-music-library-v1',exportedAt:new Date().toISOString(),tracks,playlists:window.FHLibraryDesk?.exportLists()||[]},null,2),'application/json','Ferhugar_Music_Library_'+date()+'.json');status('Copia JSON preparada.')}catch(err){status(err.message,true)}};
+e('restore').onclick=()=>e('backupFile').click();e('backupFile').onchange=async()=>{const f=e('backupFile').files[0];e('backupFile').value='';if(!f||busy)return;try{if(f.size>100*1024*1024)throw Error('Copia demasiado grande.');const a=JSON.parse(await f.text());if(!confirm('¿Combinar esta copia con la biblioteca actual? Se conservan las fichas más recientes.'))return;lock(true);e('stop').hidden=true;e('progressText').textContent='Combinando copia…';e('progressBar').removeAttribute('value');const n=await db.mergeBackup(a);window.FHLibraryDesk?.mergeLists(a.playlists);status(n+' registros incorporados o actualizados.')}catch(err){status(err.message,true)}finally{lock(false);e('stop').hidden=false;await refresh()}};
 const quote=x=>{let s=String(x??'');if(typeof x==='string'&&/^[=+\-@\t\r]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"'};
 e('csv').onclick=async()=>{try{const data=await db.all(),rows=[['Título','Artista','Álbum','Género','Año','Época','BPM','Tonalidad','Camelot','Bitrate kbps','Tipo bitrate','Duración s','LUFS','Pico verdadero dBTP','Pico muestra dB','RMS dB','Cresta dB','Estado','Archivo','Ruta','Favorita']];for(const r of data){const v=db.values(r);rows.push([v.title,v.artist,v.album,v.genre,v.year,v.era,v.bpm,v.key,v.camelot,v.bitrate,v.bitrateType,v.duration,r.analysis?.lufs,r.analysis?.tp,r.analysis?.sample,r.analysis?.rms,r.analysis?.crest,r.analysis?.state,r.name,(r.paths||[]).join(' | '),r.favorite?'Sí':'No'])}download('\ufeff'+rows.map(a=>a.map(quote).join(';')).join('\r\n'),'text/csv;charset=utf-8','Ferhugar_Music_Library_'+date()+'.csv');status('CSV preparado.')}catch(err){status(err.message,true)}};
+window.FHLibraryUI={loadFiles,refresh,renderRows,status};
 refresh();
 if('serviceWorker'in navigator&&location.protocol!=='file:')navigator.serviceWorker.register('./sw.js').catch(()=>{});
 })();

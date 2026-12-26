@@ -2,11 +2,11 @@
 'use strict';
 const q=(sel)=>document.querySelector(sel);
 const all=(sel)=>Array.from(document.querySelectorAll(sel));
-let view='home';
+let view='library';
 const allowed=new Set(['home','library','import','favorites','stats','backup','settings']);
 function show(next, setTab=true, scroll=true){
  if(!allowed.has(next))next='home';
- view=next;
+ view=next;document.body.dataset.view=next;
  all('[data-screen]').forEach(el=>{el.hidden=!el.dataset.screen.split(' ').includes(next)});
  all('.side-nav [data-view]').forEach(el=>{if(el.dataset.view===next)el.setAttribute('aria-current','page');else el.removeAttribute('aria-current')});
  const overview=q('#overviewTitle');overview.textContent=next==='stats'?'Estadísticas':'Centro Premium';
@@ -29,5 +29,5 @@ function theme(name){
 }
 all('[data-theme-option]').forEach(el=>el.addEventListener('click',()=>theme(el.dataset.themeOption)));
 let saved='orange';try{saved=localStorage.getItem(themeKey)||saved}catch{}
-theme(saved);show('home',false,false);
+theme(saved);show('library',true,false);
 })();
