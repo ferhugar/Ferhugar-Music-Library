@@ -45,7 +45,7 @@ function setFont(n){
  document.documentElement.style.setProperty('--font-scale',String(fontSize/100));
  document.body.dataset.fontLarge=String(fontSize>=135);
  range.value=String(fontSize);q('#fontPercent').textContent=fontSize+'%';q('#fontSettingsPercent').textContent=fontSize+'%';
- minus.disabled=fontSize<=90;plus.disabled=fontSize>=150;
+ minus.disabled=fontSize<=90;plus.disabled=fontSize>=150;window.dispatchEvent(new Event('fh-font-size-change'));
  try{localStorage.setItem(fontKey,String(fontSize))}catch{}
 }
 let initial=120;try{initial=Number(localStorage.getItem(fontKey)||120)}catch{}
