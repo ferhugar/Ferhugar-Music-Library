@@ -19,11 +19,13 @@ function renderStats(){
  e('size').textContent=fullSize(tracks.reduce((sum,r)=>sum+r.size,0));
  choices('genre',[...new Set(vv.map(v=>v.genre).filter(Boolean))].sort(coll.compare),'Todos');
  choices('era',[...new Set(vv.map(v=>v.era).filter(Boolean))].sort(coll.compare),'Todas');
- const group=new Map();for(const v of vv){const k=v.genre||'Sin género';group.set(k,(group.get(k)||0)+1)}
- e('bars').replaceChildren();if(!group.size)e('bars').append($('span','Sin datos todavía.','note'));
- else for(const [name,n] of [...group].sort((a,b)=>b[1]-a[1]).slice(0,7)){
-  const bar=$('div',null,'bar'),label=$('span',name),rail=$('div',null,'rail'),fill=$('div',null,'fill');label.title=name;fill.style.width=(100*n/tracks.length)+'%';rail.append(fill);bar.append(label,rail,$('span',nf.format(n)));e('bars').append(bar)
- }
+ const groups=(field,missing)=>{const group=new Map();for(const v of vv){const k=v[field]||missing;group.set(k,(group.get(k)||0)+1)}return [...group].sort((a,b)=>b[1]-a[1]).slice(0,7)};
+ const drawBars=(id,entries)=>{const container=e(id);if(!container)return;container.replaceChildren();if(!tracks.length){container.append($('span','Sin datos todavía.','note'));return}
+ for(const [name,n] of entries){const bar=$('div',null,'bar'),label=$('span',name),rail=$('div',null,'rail'),fill=$('div',null,'fill');label.title=name;fill.style.width=(100*n/tracks.length)+'%';rail.append(fill);bar.append(label,rail,$('span',nf.format(n)));container.append(bar)}};
+ drawBars('bars',groups('genre','Sin género'));
+ drawBars('eraBars',groups('era','Sin época'));
+ const analyzed=tracks.filter(r=>r.analysis?.at).length;
+ drawBars('analysisBars',[['Analizadas',analyzed],['Pendientes',tracks.length-analyzed],['Favoritas',tracks.filter(r=>r.favorite).length]]);
 }
 function filtered(){
  const q=norm(e('search').value).trim().split(/\s+/).filter(Boolean),g=e('genre').value,era=e('era').value;
