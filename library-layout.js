@@ -38,4 +38,17 @@ if(!document.documentElement.requestFullscreen)fs.hidden=true;
 fs.onclick=async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen()}catch{fs.textContent='Pantalla completa (F11)';}};
 document.addEventListener('fullscreenchange',()=>{fs.textContent=document.fullscreenElement?'⛶ Salir pantalla completa':'⛶ Pantalla completa'});
 
+const fontKey='fh-library-font-size-v1',range=q('#fontRange'),minus=q('#fontMinus'),plus=q('#fontPlus');
+let fontSize=120;
+function setFont(n){
+ const value=Number(n);fontSize=Number.isFinite(value)?Math.min(150,Math.max(90,Math.round(value/5)*5)):120;
+ document.documentElement.style.setProperty('--font-scale',String(fontSize/100));
+ document.body.dataset.fontLarge=String(fontSize>=135);
+ range.value=String(fontSize);q('#fontPercent').textContent=fontSize+'%';q('#fontSettingsPercent').textContent=fontSize+'%';
+ minus.disabled=fontSize<=90;plus.disabled=fontSize>=150;
+ try{localStorage.setItem(fontKey,String(fontSize))}catch{}
+}
+let initial=120;try{initial=Number(localStorage.getItem(fontKey)||120)}catch{}
+setFont(initial);minus.onclick=()=>setFont(fontSize-5);plus.onclick=()=>setFont(fontSize+5);range.oninput=()=>setFont(range.value);q('#fontReset').onclick=()=>setFont(120);
+window.addEventListener('storage',ev=>{if(ev.key===fontKey&&ev.newValue!==null&&Number(ev.newValue)!==fontSize)setFont(ev.newValue)});
 })();
