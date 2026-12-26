@@ -30,4 +30,12 @@ function theme(name){
 all('[data-theme-option]').forEach(el=>el.addEventListener('click',()=>theme(el.dataset.themeOption)));
 let saved='orange';try{saved=localStorage.getItem(themeKey)||saved}catch{}
 theme(saved);show('library',true,false);
+const columns=q('#columnMode'),fs=q('#fullscreenDesk');
+function setColumns(all){document.body.dataset.columns=all?'all':'compact';columns.setAttribute('aria-pressed',String(all));columns.textContent=all?'Vista compacta':'Detalles';try{localStorage.setItem('fh-library-columns',all?'all':'compact')}catch{}}
+let mode='compact';try{mode=localStorage.getItem('fh-library-columns')||'compact'}catch{}setColumns(mode==='all');
+columns.onclick=()=>setColumns(document.body.dataset.columns!=='all');
+if(!document.documentElement.requestFullscreen)fs.hidden=true;
+fs.onclick=async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen()}catch{fs.textContent='Pantalla completa (F11)';}};
+document.addEventListener('fullscreenchange',()=>{fs.textContent=document.fullscreenElement?'⛶ Salir pantalla completa':'⛶ Pantalla completa'});
+
 })();

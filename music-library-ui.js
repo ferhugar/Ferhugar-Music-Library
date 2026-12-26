@@ -47,15 +47,15 @@ function renderRows(){
  const fragment=document.createDocumentFragment();
  for(const {r,v} of list.slice(page*pageSize,(page+1)*pageSize)){
   const tr=$('tr'),main=$('td'),track=$('div',null,'track'),disc=$('div',null,'disc'),info=$('div');
-  info.style.minWidth='0';info.append($('span',v.title,'tracktitle'),$('span',v.artist||r.name,'artist'),$('span',[v.genre||'Sin género',v.era||'',v.bpm?fmt(v.bpm,'BPM'):'',v.camelot||'',v.bitrate?fmt(v.bitrate,'kbps'):'',r.analysis?.at?'Analizada':'Pendiente'].filter(Boolean).join(' · '),'mobile-meta'));track.append(disc,info);main.append(track);tr.append(main,$('td',duration(v.duration)),$('td',v.album||'—'));
-  const genre=$('td');genre.append($('span',v.genre||'—'),$('span',v.era||v.year||'','artist'));tr.append(genre);
+  info.style.minWidth='0';info.title=[v.title,v.artist].filter(Boolean).join(' — ');info.append($('span',v.title,'tracktitle'),$('span',v.artist||r.name,'artist'),$('span',[v.genre||'Sin género',v.era||'',v.bpm?fmt(v.bpm,'BPM'):'',v.camelot||'',v.bitrate?fmt(v.bitrate,'kbps'):'',r.analysis?.at?'Analizada':'Pendiente'].filter(Boolean).join(' · '),'mobile-meta'));track.append(disc,info);main.append(track);const albumCell=$('td',v.album||'—');albumCell.title=v.album||'';tr.append(main,$('td',duration(v.duration)),albumCell);
+  const genre=$('td');genre.title=[v.genre,v.era].filter(Boolean).join(' · ');genre.append($('span',v.genre||'—'),$('span',v.era||v.year||'','artist'));tr.append(genre);
   const tempo=$('td',fmt(v.bpm));tempo.title=r.overrides&&'bpm'in r.overrides?'Editado en catálogo':r.tags?.bpm?'Etiqueta ID3':'Estimación del analizador';tr.append(tempo,$('td',v.key||'—'));
   const key=$('td');key.append($('span',v.camelot||'—',v.camelot?'code':''));tr.append(key);
   const bitrate=$('td',v.bitrate?fmt(v.bitrate,'kbps'):'—');bitrate.title=v.bitrateType;tr.append(bitrate,$('td',fmt(r.analysis?.lufs)));
   const state=$('td');state.append($('span',r.analysis?.at?(r.analysis.state||'Analizada'):'Pendiente',r.analysis?.at?'state done':'state'));tr.append(state);
-  const cell=$('td'),action=$('div',null,'rowactions'),fav=$('button',r.favorite?'★':'☆','star'+(r.favorite?' on':'')),edit=$('button','Ver ficha');
+  const cell=$('td'),action=$('div',null,'rowactions'),fav=$('button',r.favorite?'★':'☆','star'+(r.favorite?' on':'')),edit=$('button','✎','edit-track');
   fav.type='button';fav.title=r.favorite?'Quitar de favoritas':'Añadir a favoritas';fav.setAttribute('aria-label',fav.title);fav.onclick=async()=>{try{await db.favorite(r.id);await refresh()}catch(err){status(err.message,true)}};
-  edit.type='button';edit.onclick=()=>openDetail(r.id);const play=$('button','▶'),add=$('button','＋');play.type=add.type='button';play.title='Reproducir';add.title='Añadir a lista';play.setAttribute('aria-label','Reproducir '+v.title);add.setAttribute('aria-label','Añadir a lista '+v.title);play.onclick=()=>window.FHLibraryDesk?.play(r.id,'catalog');add.onclick=()=>window.FHLibraryDesk?.add(r.id);action.append(play,add,fav,edit);cell.append(action);tr.append(cell);fragment.append(tr)
+  edit.type='button';edit.title='Ver ficha';edit.setAttribute('aria-label','Ver ficha de '+v.title);edit.onclick=()=>openDetail(r.id);const play=$('button','▶'),add=$('button','＋');play.type=add.type='button';play.title='Reproducir';add.title='Añadir a lista';play.setAttribute('aria-label','Reproducir '+v.title);add.setAttribute('aria-label','Añadir a lista '+v.title);play.onclick=()=>window.FHLibraryDesk?.play(r.id,'catalog');add.onclick=()=>window.FHLibraryDesk?.add(r.id);action.append(play,add,fav,edit);cell.append(action);tr.append(cell);fragment.append(tr)
  }
  e('rows').append(fragment);e('page').textContent='Página '+(page+1)+' de '+pages;e('prev').disabled=page===0;e('next').disabled=page>=pages-1;window.FHLibraryDesk?.render(tracks,list.map(({r})=>r.id));
 }
