@@ -1,5 +1,5 @@
-const CACHE='fh-library-repository-cache-v7';
-const ASSETS=['./','./?app=library','./index.html','./manifest.json','./manifest.json?v=7','./pwa.js','./pwa.js?v=4','./fh-icon-192.png','./fh-icon-512.png','./music-library-db.js','./music-library-ui.js','./brand-library.webp','./library-layout.js','./library-desk.js'];
+const CACHE='fh-library-repository-cache-v8';
+const ASSETS=['./','./?app=library','./index.html','./manifest.json','./manifest.json?v=7','./pwa.js','./pwa.js?v=4','./fh-icon-192.png','./fh-icon-512.png','./music-library-db.js','./music-library-ui.js?v=16','./brand-library.webp','./library-layout.js?v=16','./library-desk.js?v=16'];
 self.addEventListener('install',event=>event.waitUntil(caches.open(CACHE).then(c=>c.addAll(ASSETS)).then(()=>self.skipWaiting())));
 self.addEventListener('activate',event=>event.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith('fh-library-repository-cache-')&&k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim())));
 self.addEventListener('fetch',event=>{const req=event.request,u=new URL(req.url);if(req.method!=='GET'||u.origin!==location.origin)return;
