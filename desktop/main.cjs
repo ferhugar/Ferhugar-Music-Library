@@ -3,6 +3,10 @@ const {app,BrowserWindow,protocol,ipcMain,nativeImage,shell,session}=require('el
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
 const origin='fh-library://desktop';
 const uiRoot=path.join(__dirname,'ui');
+// Keep catalogue data outside the installation directory, including across portable updates.
+app.setName('Ferhugar Music Library');
+const profile=path.join(app.getPath('appData'),'FerhugarMusicLibraryDesktop','profile');
+fs.mkdirSync(profile,{recursive:true});app.setPath('userData',profile);
 const assets=new Set(['index.html','music-library-db.js','music-library-ui.js','library-layout.js','rekordbox-export.js','library-desk.js','library-columns.js','playlist-import.js','pwa.js','manifest.json','brand-library.webp','fh-icon-192.png','fh-icon-512.png','icon-192.png','icon-512.png','native-ui.js']);
 protocol.registerSchemesAsPrivileged([{scheme:'fh-library',privileges:{standard:true,secure:true,supportFetchAPI:true}}]);
 let win;

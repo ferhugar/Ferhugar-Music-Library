@@ -10,3 +10,7 @@ Aplicación de Windows x64, basada en la misma interfaz premium de la biblioteca
 
 ## Compilación
 En Windows con Node.js 24: desde esta carpeta, ejecuta npm install y npm run dist. Se crea un instalador y una edición portátil. El flujo de GitHub Actions permite compilar los EXE directamente desde el repositorio.
+
+## Instalación alternativa sin esperar a GitHub Actions
+
+El paquete `Ferhugar_Music_Library_Desktop_2.3_Windows.zip` contiene la interfaz de escritorio preparada, la configuración nativa y un instalador de arranque. Extrae el ZIP completo y ejecuta `Instalar-Ferhugar.cmd`. El instalador descarga la distribución oficial de Electron 45.8.2 para Windows x64, verifica su SHA-256, instala por usuario bajo LocalAppData y crea accesos directos. El perfil del catálogo se conserva en AppData y no se modifica al instalar otra copia. No se necesitan Node.js, permisos de administrador ni desactivar protecciones.
