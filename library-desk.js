@@ -133,12 +133,12 @@ function dragPaths(ids,dt){
 function onDrag(ev,trackId){
  if(trackId&&!selectedTracks.has(trackId)){selectedTracks.clear();selectedTracks.add(trackId);anchorTrack=trackId;renderSelection()}
  const ids=selectionIds();if(!ev.dataTransfer||!ids.length){ev.preventDefault();return}
- if(!dragPaths(ids,ev.dataTransfer)){ev.preventDefault();ui.status('Configura primero las rutas reales de las pistas seleccionadas. Pulsa Exportar DJ o Copiar rutas.');return}
- ui.status('Arrastra '+ids.length+' pistas a Rekordbox. Si no acepta el arrastre web, usa Copiar rutas y el puente de Windows.');
+ if(!dragPaths(ids,ev.dataTransfer)){ev.preventDefault();ui.status('Pulsa Arrastre DJ (Windows) para configurar la ruta del MP3 original.');return}
+ ui.status('Rekordbox necesita arrastre nativo de Windows. Pulsa Arrastre DJ (Windows) para preparar los archivos originales.');
 }
 e('rows').addEventListener('dragstart',ev=>{const tr=rowFrom(ev);if(!tr||ev.target.closest('button')){ev.preventDefault();return}onDrag(ev,tr.dataset.trackId)});
 e('dragSelected').addEventListener('dragstart',ev=>onDrag(ev));
-e('dragSelected').onclick=()=>{if(selectionIds().length)openExport('selection')};
+e('dragSelected').onclick=()=>{const ids=selectionIds(),paths=ids.map(resolveTrack);if(!paths.length)return;if(paths.some(p=>!p)){openExport('selection');return}openNative(paths)};
 e('exportSelection').onclick=()=>openExport('selection');
 const playlistPanel=document.querySelector('.playlist-panel');
 playlistPanel.addEventListener('dragover',ev=>{if(ev.dataTransfer?.types.includes('application/x-ferhugar-track-ids')){ev.preventDefault();ev.dataTransfer.dropEffect='copy'}});
@@ -153,7 +153,11 @@ async function copyPaths(paths){
 }
 e('copySelection').onclick=()=>{const ids=selectionIds(),paths=ids.map(resolveTrack);if(!paths.length)return;if(paths.some(p=>!p)){openExport('selection');return}copyPaths(paths)};
 e('rbSavePaths').onclick=()=>{updateExport();if(e('rbSavePaths').disabled)return;savePaths();dialog.close();ui.status('Rutas guardadas. Arrastra las pistas o copia sus rutas.')};
-e('rbCopyPaths').onclick=async()=>{updateExport();if(e('rbCopyPaths').disabled)return;savePaths();if(await copyPaths(exportItems.map(x=>x.path)))e('rbStatus').textContent='Rutas copiadas. Pégalas en el puente Windows.'};
+let nativePaths=[];
+function openNative(paths){nativePaths=paths;e('nativePaths').value=paths.map(windowsPath).join('\r\n');e('nativeStatus').textContent='Preparando las rutas…';e('nativeDragDialog').showModal();copyForBridge()}
+async function copyForBridge(){const done=await copyPaths(nativePaths);e('nativeStatus').textContent=done?nativePaths.length+' rutas copiadas. Abre el puente y pulsa Pegar rutas.':'No se pudo copiar automáticamente. Selecciona las rutas de abajo y pulsa Ctrl+C.'}
+e('nativeCopy').onclick=copyForBridge;e('nativeClose').onclick=()=>e('nativeDragDialog').close();
+e('rbCopyPaths').onclick=()=>{updateExport();if(e('rbCopyPaths').disabled)return;savePaths();const paths=exportItems.map(x=>x.path);dialog.close();openNative(paths)};
 
 window.FHLibraryDesk={render,pick,remember,play:playTrack,add,exportLists:()=>JSON.parse(JSON.stringify(lists)),mergeLists};
 loadLists();playlist();renderSelection();updateButtons();ui.refresh();
