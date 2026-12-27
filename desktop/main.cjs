@@ -1,0 +1,58 @@
+'use strict';
+const {app,BrowserWindow,protocol,ipcMain,nativeImage,shell,session}=require('electron');
+const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
+const origin='fh-library://desktop';
+const uiRoot=path.join(__dirname,'ui');
+const assets=new Set(['index.html','music-library-db.js','music-library-ui.js','library-layout.js','rekordbox-export.js','library-desk.js','library-columns.js','playlist-import.js','pwa.js','manifest.json','brand-library.webp','fh-icon-192.png','fh-icon-512.png','icon-192.png','icon-512.png','native-ui.js']);
+protocol.registerSchemesAsPrivileged([{scheme:'fh-library',privileges:{standard:true,secure:true,supportFetchAPI:true}}]);
+let win;
+function localSender(event){try{const u=new URL(event.senderFrame.url);return event.sender===win?.webContents&&u.protocol==='fh-library:'&&u.hostname==='desktop'}catch{return false}}
+function safeMp3(value){
+ if(typeof value!=='string'||value.length>32767||/[\0\r\n]/.test(value))throw Error('Ruta inválida.');
+ const p=path.win32.normalize(value);
+ if(!path.win32.isAbsolute(p)||p.startsWith('\\\\?\\')||p.startsWith('\\\\.\\')||!/^([a-z]:\\|\\\\[^\\]+\\[^\\]+\\)/i.test(p)||!p.toLowerCase().endsWith('.mp3'))throw Error('La ruta no es un MP3 absoluto de Windows.');
+ const info=fs.statSync(p);if(!info.isFile())throw Error('El MP3 no está disponible.');
+ return {p,size:info.size};
+}
+function allowedExternal(value){try{const u=new URL(value);return u.protocol==='https:'&&u.hostname==='ferhugar.github.io'}catch{return false}}
+function dragReply(text){if(win&&!win.isDestroyed())win.webContents.send('fh:native-status',text)}
+function registerHandlers(){
+ ipcMain.on('fh:native-drag',(ev,paths)=>{
+  if(!localSender(ev))return;
+  try{
+   if(!Array.isArray(paths)||!paths.length||paths.length>3000)throw Error('Selecciona de 1 a 3000 MP3.');
+   const files=[...new Set(paths.map(p=>safeMp3(p).p))];
+   const icon=nativeImage.createFromPath(path.join(uiRoot,'fh-icon-192.png')).resize({width:48,height:48});
+   ev.sender.startDrag({file:files[0],files,icon});
+  }catch(err){dragReply('No se pudo iniciar el arrastre: '+err.message)}
+ });
+ ipcMain.handle('fh:native-read',async(ev,location,id)=>{
+  if(!localSender(ev)||typeof id!=='string'||!/^[a-f0-9]{64}$/.test(id))throw Error('Solicitud no válida.');
+  const {p,size}=safeMp3(location);if(size>512*1024*1024)throw Error('Archivo demasiado grande.');
+  const data=await fs.promises.readFile(p);if(crypto.createHash('sha256').update(data).digest('hex')!==id)throw Error('El MP3 cambió o no corresponde a esta ficha; vuelve a importarlo.');
+  return Uint8Array.from(data);
+ });
+}
+function makeWindow(){
+ win=new BrowserWindow({title:'Ferhugar Music Library · Escritorio',width:1440,height:940,minWidth:750,minHeight:520,backgroundColor:'#14161a',icon:path.join(uiRoot,'fh-icon-512.png'),autoHideMenuBar:true,webPreferences:{preload:path.join(__dirname,'preload.cjs'),contextIsolation:true,nodeIntegration:false,sandbox:true,webSecurity:true,allowRunningInsecureContent:false}});
+ win.webContents.setWindowOpenHandler(({url})=>{if(allowedExternal(url))void shell.openExternal(url);return {action:'deny'}});
+ win.webContents.on('will-navigate',(e,url)=>{if(!url.startsWith(origin+'/')){e.preventDefault();if(allowedExternal(url))void shell.openExternal(url)}});
+ win.webContents.on('will-attach-webview',e=>e.preventDefault());
+ win.maximize();win.loadURL(origin+'/index.html');
+}
+const single=app.requestSingleInstanceLock();
+if(!single){app.quit()}else{
+ app.on('second-instance',()=>{if(win){if(win.isMinimized())win.restore();win.focus()}});
+ app.whenReady().then(()=>{
+  protocol.handle('fh-library',async req=>{
+   const u=new URL(req.url),asset=u.pathname.slice(1)||'index.html';
+   if(u.hostname!=='desktop'||!assets.has(asset)||req.method!=='GET')return new Response('Not found',{status:404});
+   const ext=path.extname(asset);const type={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.json':'application/json','.png':'image/png','.webp':'image/webp'}[ext]||'application/octet-stream';
+   try{const data=await fs.promises.readFile(path.join(uiRoot,asset));return new Response(data,{headers:{'Content-Type':type,'Content-Security-Policy':"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'"} });}catch{return new Response('Not found',{status:404})}
+  });
+  session.defaultSession.setPermissionRequestHandler((wc,permission,callback)=>callback(false));
+  session.defaultSession.setPermissionCheckHandler(()=>false);
+  registerHandlers();makeWindow();
+ });
+ app.on('window-all-closed',()=>app.quit());
+}
