@@ -10,6 +10,7 @@ function show(next, setTab=true, scroll=true){
  all('[data-screen]').forEach(el=>{el.hidden=!el.dataset.screen.split(' ').includes(next)});
  all('.side-nav [data-view]').forEach(el=>{if(el.dataset.view===next)el.setAttribute('aria-current','page');else el.removeAttribute('aria-current')});
  const overview=q('#overviewTitle');overview.textContent=next==='stats'?'Estadísticas':'Centro Premium';
+ q('#fullscreenHome').hidden=next!=='home'||!document.documentElement.requestFullscreen;
  q('#libraryHeading').textContent=next==='favorites'?'Favoritos':'Biblioteca musical';
  if(setTab&&(next==='favorites'||next==='library'))q('#tabs [data-tab="'+(next==='favorites'?'favorites':'all')+'"]').click();
  if(scroll)window.scrollTo({top:0,behavior:'auto'});
@@ -34,9 +35,10 @@ const columns=q('#columnMode'),fs=q('#fullscreenDesk');
 function setColumns(all){document.body.dataset.columns=all?'all':'compact';columns.setAttribute('aria-pressed',String(all));columns.textContent=all?'Vista compacta':'Detalles';try{localStorage.setItem('fh-library-columns',all?'all':'compact')}catch{}}
 let mode='compact';try{mode=localStorage.getItem('fh-library-columns')||'compact'}catch{}setColumns(mode==='all');
 columns.onclick=()=>setColumns(document.body.dataset.columns!=='all');
-if(!document.documentElement.requestFullscreen)fs.hidden=true;
-fs.onclick=async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen()}catch{fs.textContent='Pantalla completa (F11)';}};
-document.addEventListener('fullscreenchange',()=>{fs.textContent=document.fullscreenElement?'⛶ Salir pantalla completa':'⛶ Pantalla completa'});
+const fullButtons=[fs,q('#fullscreenHome')];
+if(!document.documentElement.requestFullscreen)fullButtons.forEach(b=>b.hidden=true);
+fullButtons.forEach(b=>b.onclick=async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen()}catch{b.textContent='Pantalla completa (F11)';}});
+document.addEventListener('fullscreenchange',()=>{fullButtons.forEach(b=>b.textContent=document.fullscreenElement?'⛶ Salir pantalla completa':'⛶ Pantalla completa')});
 
 const fontKey='fh-library-font-size-v1',range=q('#fontRange'),minus=q('#fontMinus'),plus=q('#fontPlus');
 let fontSize=120;

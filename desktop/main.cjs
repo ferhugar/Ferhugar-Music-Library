@@ -1,5 +1,5 @@
 'use strict';
-const {app,BrowserWindow,protocol,ipcMain,nativeImage,shell,session}=require('electron');
+const {app,BrowserWindow,protocol,ipcMain,nativeImage,shell,session,dialog}=require('electron');
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
 const origin='fh-library://desktop';
 const uiRoot=path.join(__dirname,'ui');
@@ -20,7 +20,52 @@ function safeMp3(value){
 }
 function allowedExternal(value){try{const u=new URL(value);return u.protocol==='https:'&&u.hostname==='ferhugar.github.io'}catch{return false}}
 function dragReply(text){if(win&&!win.isDestroyed())win.webContents.send('fh:native-status',text)}
+// The renderer can only launch a program explicitly selected in a native Windows dialog.
+const musicLinkFile=path.join(profile,'music-companion.json');
+function musicLink(){
+ try{const saved=JSON.parse(fs.readFileSync(musicLinkFile,'utf8'));return typeof saved.path==='string'?saved.path:''}catch{return ''}
+}
+function validMusicPath(value){
+ if(typeof value!=='string'||value.length>32767||/[\0\r\n]/.test(value)||!path.win32.isAbsolute(value)||!['.exe','.lnk'].includes(path.win32.extname(value).toLowerCase()))return false;
+ try{return path.win32.normalize(value).toLowerCase()!==path.win32.normalize(process.execPath).toLowerCase()&&fs.statSync(value).isFile()}catch{return false}
+}
+function linkedMusicStatus(){
+ const selected=musicLink();
+ return {linked:!!selected,available:validMusicPath(selected),name:selected?path.win32.basename(selected):''};
+}
+let musicBusy=false;
+async function chooseMusic(){
+ const result=await dialog.showOpenDialog(win,{title:'Seleccionar Ferhugar Music (no Music Library)',defaultPath:app.getPath('desktop'),properties:['openFile'],filters:[{name:'Aplicación o acceso directo de Windows',extensions:['exe','lnk']}]});
+ if(result.canceled)return {ok:false,canceled:true,...linkedMusicStatus()};
+ const selected=result.filePaths[0];
+ if(!validMusicPath(selected))return {ok:false,error:'Selecciona el ejecutable o acceso directo de Ferhugar Music, no el de Music Library.',...linkedMusicStatus()};
+ // Windows shortcuts can be selected explicitly; no command or arguments come from the web UI.
+ if(/music[ _-]*library/i.test(path.win32.basename(selected)))return {ok:false,error:'Has elegido Music Library. Selecciona la otra aplicación, Ferhugar Music.',...linkedMusicStatus()};
+ const tmp=musicLinkFile+'.tmp';
+ fs.writeFileSync(tmp,JSON.stringify({path:selected}),{encoding:'utf8',mode:0o600});fs.renameSync(tmp,musicLinkFile);
+ return {ok:true,...linkedMusicStatus()};
+}
+async function musicAction(ev,action){
+ if(!localSender(ev))throw Error('Solicitud no válida.');
+ if(action==='status')return linkedMusicStatus();
+ if(musicBusy)return {ok:false,busy:true,...linkedMusicStatus()};
+ musicBusy=true;
+ try{
+  if(action==='unlink'){fs.rmSync(musicLinkFile,{force:true});return {ok:true,...linkedMusicStatus()}}
+  if(action==='choose')return await chooseMusic();
+  if(action==='open'){
+   if(!linkedMusicStatus().available){const result=await chooseMusic();if(!result.ok)return result}
+   const error=await shell.openPath(musicLink());
+   return {ok:!error,error:error||undefined,...linkedMusicStatus()};
+  }
+  throw Error('Acción no válida.');
+ }catch(err){return {ok:false,error:err.message,...linkedMusicStatus()}}finally{musicBusy=false}
+}
 function registerHandlers(){
+ ipcMain.handle('fh:music-status',ev=>musicAction(ev,'status'));
+ ipcMain.handle('fh:music-choose',ev=>musicAction(ev,'choose'));
+ ipcMain.handle('fh:music-open',ev=>musicAction(ev,'open'));
+ ipcMain.handle('fh:music-unlink',ev=>musicAction(ev,'unlink'));
  ipcMain.on('fh:native-drag',(ev,paths)=>{
   if(!localSender(ev))return;
   try{

@@ -1,4 +1,4 @@
-name: Build Windows desktop beta
+name: Build Windows desktop
 on:
   workflow_dispatch:
   push:
@@ -27,18 +27,18 @@ jobs:
           name: Ferhugar-Music-Library-Windows
           path: desktop/dist/*.exe
           if-no-files-found: error
-      - name: Publish beta release
+      - name: Publish desktop release
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $tag = 'desktop-v2.3.0-beta.1'
+          $tag = 'desktop-v3.0.0'
           $files = @(Get-ChildItem desktop/dist/*.exe | ForEach-Object FullName)
           if ($files.Count -lt 1) { throw 'No installers were generated.' }
           gh release view $tag | Out-Null
           if ($LASTEXITCODE -eq 0) {
             gh release upload $tag $files --clobber
           } else {
-            gh release create $tag $files --target $env:GITHUB_SHA --title "Ferhugar Music Library Desktop 2.3 beta" --prerelease --notes "Windows x64. First desktop beta with native file drag, playlist import and local catalogue. Unsigned installer. Import a JSON backup from the browser to migrate existing data."
+            gh release create $tag $files --target $env:GITHUB_SHA --title "Ferhugar Music Library Desktop 3.0" --notes "Windows x64. Full-window Premium Centre and direct configurable native Ferhugar Music launcher. Retains native file drag, playlist import and local catalogue. Existing desktop profile preserved. Unsigned installer. Import a JSON backup from the browser to migrate existing data."
           }
           if ($LASTEXITCODE -ne 0) { throw 'Release publication failed.' }

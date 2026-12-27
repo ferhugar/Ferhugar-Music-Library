@@ -6,7 +6,9 @@ const files=['index.html','music-library-db.js','music-library-ui.js','library-l
 for(const name of files)fs.copyFileSync(path.join(root,name),path.join(out,name));
 const patch=(file,changes)=>{const target=path.join(out,file);let s=fs.readFileSync(target,'utf8');for(const [a,b] of changes){assert(s.includes(a),'No se encontró el punto de integración: '+a.slice(0,100));s=s.replace(a,b)}fs.writeFileSync(target,s)};
 patch('index.html',[
- ['Premium Edition · 2.3','Desktop Edition · 2.3 beta'],
+ ['Premium Edition · 3.0','Desktop Edition · 3.0'],
+ ['Versión 3.0 · Premium Edition','Versión 3.0 · Desktop Edition'],
+ ['Versión 3.0 · Premium Edition','Versión 3.0 · Desktop Edition'],
  ['</body>','<script src="native-ui.js"></script></body>'],
  ['Tu catálogo se comparte con Ferhugar Music en el mismo navegador y perfil. Para otro dispositivo, utiliza una copia JSON.','El escritorio tiene un catálogo local independiente. Para combinarlo con el catálogo web, utiliza una copia JSON.']
 ]);

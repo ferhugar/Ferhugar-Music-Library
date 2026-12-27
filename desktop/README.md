@@ -1,4 +1,4 @@
-# Ferhugar Music Library Desktop (beta)
+# Ferhugar Music Library Desktop 3.0
 
 Aplicación de Windows x64, basada en la misma interfaz premium de la biblioteca web. No es una PWA: usa el arrastre nativo de archivos con Electron.
 
@@ -6,11 +6,13 @@ Aplicación de Windows x64, basada en la misma interfaz premium de la biblioteca
 - Importa las carpetas originales en el escritorio para registrar las rutas completas, conservando las fichas y listas por huella SHA-256.
 - Selecciona pistas, mantén pulsado y arrastra a la colección o lista de Rekordbox.
 - El catálogo de escritorio se almacena localmente, separado del navegador. Para conectar con la otra app, por ahora intercambia copias JSON. No se modifican los MP3.
-- Es una versión beta sin firma de código. No desactives protecciones del sistema; comprueba el origen de la descarga.
+- El instalador 3.0 no dispone de firma de código. No desactives protecciones del sistema; comprueba el origen de la descarga.
+
+- En Inicio, Centro Premium, vincula Ferhugar Music seleccionando su ejecutable o acceso directo de Windows. La selección queda guardada en el perfil local; abrir la aplicación no sincroniza todavía ambos catálogos.
 
 ## Compilación
 En Windows con Node.js 24: desde esta carpeta, ejecuta npm install y npm run dist. Se crea un instalador y una edición portátil. El flujo de GitHub Actions permite compilar los EXE directamente desde el repositorio.
 
-## Instalación alternativa sin esperar a GitHub Actions
+## Instalación alternativa de la versión anterior 2.3 beta
 
 El paquete `Ferhugar_Music_Library_Desktop_2.3_Windows.zip` contiene la interfaz de escritorio preparada, la configuración nativa y un instalador de arranque. Extrae el ZIP completo y ejecuta `Instalar-Ferhugar.cmd`. El instalador descarga la distribución oficial de Electron 45.8.2 para Windows x64, verifica su SHA-256, instala por usuario bajo LocalAppData y crea accesos directos. El perfil del catálogo se conserva en AppData y no se modifica al instalar otra copia. No se necesitan Node.js, permisos de administrador ni desactivar protecciones.
