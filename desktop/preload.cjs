@@ -9,6 +9,10 @@ if(process.isMainFrame){
   chooseMusic(){return ipcRenderer.invoke('fh:music-choose')},
   openMusic(){return ipcRenderer.invoke('fh:music-open')},
   unlinkMusic(){return ipcRenderer.invoke('fh:music-unlink')},
+  checkUpdate(){return ipcRenderer.invoke('fh:update-check')},
+  installUpdate(){return ipcRenderer.invoke('fh:update-install')},
+  openUpdatePage(){return ipcRenderer.invoke('fh:update-release-page')},
+  onUpdateProgress(fn){if(typeof fn==='function')ipcRenderer.on('fh:update-progress',(_event,state)=>fn({phase:String(state.phase),percent:Number(state.percent)}))},
   onStatus(fn){if(typeof fn==='function')ipcRenderer.on('fh:native-status',(_event,text)=>fn(String(text)))}
  }));
 }

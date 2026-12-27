@@ -1,17 +1,17 @@
 'use strict';
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
 const root=path.resolve(__dirname,'..'),out=path.join(__dirname,'ui');
+const desktopVersion=require('./package.json').version;
 fs.rmSync(out,{recursive:true,force:true});fs.mkdirSync(out,{recursive:true});
 const files=['index.html','music-library-db.js','music-library-ui.js','library-layout.js','rekordbox-export.js','library-desk.js','library-columns.js','playlist-import.js','pwa.js','manifest.json','brand-library.webp','fh-icon-192.png','fh-icon-512.png','icon-192.png','icon-512.png'];
 for(const name of files)fs.copyFileSync(path.join(root,name),path.join(out,name));
 const patch=(file,changes)=>{const target=path.join(out,file);let s=fs.readFileSync(target,'utf8');for(const [a,b] of changes){assert(s.includes(a),'No se encontró el punto de integración: '+a.slice(0,100));s=s.replace(a,b)}fs.writeFileSync(target,s)};
 patch('index.html',[
- ['Premium Edition · 3.0','Desktop Edition · 3.0'],
- ['Versión 3.0 · Premium Edition','Versión 3.0 · Desktop Edition'],
- ['Versión 3.0 · Premium Edition','Versión 3.0 · Desktop Edition'],
  ['</body>','<script src="native-ui.js"></script></body>'],
  ['Tu catálogo se comparte con Ferhugar Music en el mismo navegador y perfil. Para otro dispositivo, utiliza una copia JSON.','El escritorio tiene un catálogo local independiente. Para combinarlo con el catálogo web, utiliza una copia JSON.']
 ]);
+const index=path.join(out,'index.html');
+fs.writeFileSync(index,fs.readFileSync(index,'utf8').replace(/Premium Edition · \d+(?:\.\d+)+/g,'Desktop Edition · '+desktopVersion).replace(/Versión \d+(?:\.\d+)+ · Premium Edition/g,'Versión '+desktopVersion+' · Desktop Edition'));
 patch('music-library-db.js',[
  ["path=clean(f.webkitRelativePath||f.name)","path=clean(window.FHNative?.pathForFile(f)||f.webkitRelativePath||f.name)"],
  ["async function favorite(id)","async function associatePath(id,p){if(!p)return;return change(id,r=>r?{...r,paths:[...new Set([p,...(r.paths||[])])].slice(0,40),updatedAt:Date.now()}:null)}\nasync function favorite(id)"],

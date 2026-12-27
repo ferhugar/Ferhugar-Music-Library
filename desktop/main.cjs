@@ -1,6 +1,7 @@
 'use strict';
 const {app,BrowserWindow,protocol,ipcMain,nativeImage,shell,session,dialog}=require('electron');
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
+const {createUpdater}=require('./updater.cjs');
 const origin='fh-library://desktop';
 const uiRoot=path.join(__dirname,'ui');
 // Keep catalogue data outside the installation directory, including across portable updates.
@@ -62,6 +63,17 @@ async function musicAction(ev,action){
  }catch(err){return {ok:false,error:err.message,...linkedMusicStatus()}}finally{musicBusy=false}
 }
 function registerHandlers(){
+ const updater=createUpdater({app,profile,notify:state=>{if(win&&!win.isDestroyed())win.webContents.send('fh:update-progress',state)}});
+ const updateAction=method=>async ev=>{
+  if(!localSender(ev))throw Error('Solicitud no válida.');
+  try{return await updater[method]()}catch(err){return {error:err.message}}
+ };
+ ipcMain.handle('fh:update-check',updateAction('check'));
+ ipcMain.handle('fh:update-install',updateAction('install'));
+ ipcMain.handle('fh:update-release-page',async ev=>{
+  if(!localSender(ev))throw Error('Solicitud no válida.');
+  await shell.openExternal(updater.releasePage);
+ });
  ipcMain.handle('fh:music-status',ev=>musicAction(ev,'status'));
  ipcMain.handle('fh:music-choose',ev=>musicAction(ev,'choose'));
  ipcMain.handle('fh:music-open',ev=>musicAction(ev,'open'));

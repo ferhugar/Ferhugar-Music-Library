@@ -1,8 +1,57 @@
 'use strict';
 window.addEventListener('DOMContentLoaded',()=>{
  if(!window.FHNative)return;
- document.querySelectorAll('#installApp,#updateLibrary,[data-command="installApp"],[data-command="updateLibrary"]').forEach(x=>x.hidden=true);
+ document.querySelectorAll('#installApp,[data-command="installApp"]').forEach(x=>x.hidden=true);
  document.querySelectorAll('a[href^="Ferhugar-Arrastre-Windows.cmd"]').forEach(x=>x.hidden=true);
+ // Override the web-only reload action with the desktop updater.
+ const updateButton=document.getElementById('updateLibrary');
+ const updateDialog=document.getElementById('desktopUpdateDialog');
+ const updateState=document.getElementById('desktopUpdateState');
+ const updateVersion=document.getElementById('desktopUpdateVersion');
+ const updateProgress=document.getElementById('desktopUpdateProgress');
+ const installUpdate=document.getElementById('desktopInstallUpdate');
+ const closeUpdate=document.getElementById('desktopCloseUpdate');
+ const releasePage=document.getElementById('desktopReleasePage');
+ const retryUpdate=document.getElementById('desktopRetryUpdate');
+ let updating=false,checking=false;
+ function showUpdateState(text,error=false){updateState.textContent=text;updateState.classList.toggle('error',error)}
+ async function checkUpdate(){
+  if(checking||updating)return;
+  if(!updateDialog.open)updateDialog.showModal();
+  checking=true;installUpdate.hidden=true;retryUpdate.hidden=true;releasePage.hidden=true;updateProgress.hidden=true;updateVersion.textContent='';showUpdateState('Buscando una nueva versión…');
+  try{
+   const info=await window.FHNative.checkUpdate();
+   if(info.error)throw Error(info.error);
+   updateVersion.textContent='Versión instalada: '+info.current+(info.available?'  →  Nueva versión: '+info.version:'');
+   if(info.available){
+    if(info.automatic){showUpdateState('Nueva versión disponible ('+Math.round(info.size/1048576)+' MB). Se descargará, comprobará e instalará al confirmar. Guarda antes una copia JSON si lo deseas. El catálogo no se modifica.');installUpdate.hidden=false}
+    else{showUpdateState('Hay una nueva versión. La edición portátil o sin instalador requiere instalar la edición de Windows una vez.');releasePage.hidden=false}
+   }else showUpdateState('Tu aplicación está actualizada.');
+  }catch(err){showUpdateState(err.message+' Puedes abrir la página de versiones o volver a intentar.',true);retryUpdate.hidden=false;releasePage.hidden=false}
+  finally{checking=false}
+ }
+ updateButton.hidden=false;updateButton.textContent='↻ Buscar actualizaciones';updateButton.title='Buscar actualizaciones de Windows';updateButton.onclick=()=>void checkUpdate();
+ document.querySelectorAll('[data-command="updateLibrary"]').forEach(button=>{button.hidden=false;button.textContent='↻ Buscar actualizaciones'});
+ retryUpdate.onclick=()=>void checkUpdate();
+ releasePage.onclick=()=>void window.FHNative.openUpdatePage().catch(err=>showUpdateState(err.message,true));
+ closeUpdate.onclick=()=>{if(!updating)updateDialog.close()};
+ updateDialog.addEventListener('cancel',ev=>{if(updating)ev.preventDefault()});
+ installUpdate.onclick=async()=>{
+  if(updating||checking)return;
+  if(!document.getElementById('progress').hidden){showUpdateState('Espera a que termine la importación antes de actualizar.',true);return}
+  updating=true;installUpdate.disabled=true;closeUpdate.disabled=true;updateProgress.hidden=false;updateProgress.value=0;
+  showUpdateState('Descargando la actualización…');
+  try{
+   const result=await window.FHNative.installUpdate();
+   if(!result.ok)throw Error(result.error||'No se pudo instalar.');
+   showUpdateState('Instalación iniciada. Windows cerrará y reiniciará la aplicación.');
+  }catch(err){showUpdateState(err.message+' No se ha instalado la actualización.',true);updating=false;installUpdate.disabled=false;closeUpdate.disabled=false;releasePage.hidden=false}
+ };
+ window.FHNative.onUpdateProgress(state=>{
+  if(!updating)return;
+  updateProgress.value=Math.max(0,Math.min(100,state.percent));
+  showUpdateState(state.phase==='install'?'Huella SHA-256 verificada. Instalando y reiniciando…':'Descargando actualización: '+Math.round(state.percent)+'%');
+ });
  const sync=document.querySelector('#sync span');if(sync)sync.textContent='Catálogo local de escritorio';
  const drag=document.getElementById('dragSelected');drag.textContent='↗ Arrastrar a Rekordbox';drag.title='Mantén pulsado y arrastra el MP3 original a Rekordbox. Clic para configurar su ruta.';
  window.FHNative.onStatus(text=>window.FHLibraryUI?.status(text,true));
