@@ -6,6 +6,8 @@ let opening; const hashes=new WeakMap();
 const channel=typeof BroadcastChannel==='function'?new BroadcastChannel('fh-music-library-v1'):null;
 const fields=['title','artist','album','genre','year','era','bpm','key','camelot'];
 const clean=v=>String(v??'').replace(/\0/g,'').trim().slice(0,600);
+const coverData=v=>typeof v==='string'&&v.length<=700000&&/^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(v)?v:'';
+const libraryMeta=r=>{const m=r.libraryMeta||{};return {room:clean(m.room),cover:coverData(m.cover),roomAt:finite(m.roomAt)||0,coverAt:finite(m.coverAt)||0}};
 const finite=v=>typeof v==='number'&&Number.isFinite(v)?v:null;
 const number=v=>{if(v==null||v==='')return null;const n=Number(v);return Number.isFinite(n)?n:null};
 function open(){
@@ -104,7 +106,7 @@ function values(r){
  const a=r.analysis||{}, t=r.tags||{}, o=r.overrides||{}, own=k=>Object.prototype.hasOwnProperty.call(o,k), get=k=>own(k)?o[k]:t[k]||'';
  const raw=own('bpm')?number(o.bpm):number(t.bpm)||a.bpm||null, key=own('key')?o.key:t.key||a.key||'';
  const year=get('year'),tagBitrate=parseFloat(t.bitrate),inferred=/^\d{4}/.test(year)?Math.floor(Number(year.slice(0,4))/10)*10+'s':'';
- return {title:get('title')||r.name.replace(/\.mp3$/i,''),artist:get('artist'),album:get('album'),genre:get('genre'),year,era:get('era')||(!own('era')?inferred:''),bpm:raw>0?raw:null,key,camelot:own('camelot')?keyCode(o.camelot):(own('key')?keyCode(key):keyCode(t.camelot)||keyCode(key)),bitrate:r.exactBitrate|| (a.duration>0?Math.round(r.size*8/a.duration/1000):r.frameBitrate|| (tagBitrate>0?tagBitrate:null)),bitrateType:r.exactBitrate?(r.vbr?'VBR medio':'CBR'):(a.duration>0?'promedio aprox.':r.frameBitrate?'primera trama':'etiqueta ID3'),duration:a.duration??r.mp3Duration??null};
+ return {title:get('title')||r.name.replace(/\.mp3$/i,''),artist:get('artist'),album:get('album'),genre:get('genre'),room:clean(r.libraryMeta?.room),year,era:get('era')||(!own('era')?inferred:''),bpm:raw>0?raw:null,key,camelot:own('camelot')?keyCode(o.camelot):(own('key')?keyCode(key):keyCode(t.camelot)||keyCode(key)),bitrate:r.exactBitrate|| (a.duration>0?Math.round(r.size*8/a.duration/1000):r.frameBitrate|| (tagBitrate>0?tagBitrate:null)),bitrateType:r.exactBitrate?(r.vbr?'VBR medio':'CBR'):(a.duration>0?'promedio aprox.':r.frameBitrate?'primera trama':'etiqueta ID3'),duration:a.duration??r.mp3Duration??null};
 }
 async function capture(f,analysis=null){
  if(!f||!/\.mp3$/i.test(f.name))throw Error('Selecciona un MP3.');
@@ -121,21 +123,22 @@ async function captureAnalysis(f,t,m,state){
  const k=clean(t?.key);
  return capture(f,{bpm:finite(t?.bpm)>0?finite(t.bpm):null,key:keyCode(k)?k:null,lufs:finite(t?.loudness),sample:finite(t?.sample),rms:finite(t?.rms),suggested:finite(t?.suggested),tp:m&&!m.uncertain?finite(m.tp):null,crest:finite(m?.crest),variation:finite(m?.variation),duration:finite(m?.duration),state:clean(state)});
 }
-async function edit(id,overrides){return change(id,r=>{if(!r)throw Error('La pista ya no está en el catálogo.');const o={};for(const k of fields)if(Object.prototype.hasOwnProperty.call(overrides,k))o[k]=clean(overrides[k]);return {...r,overrides:o,updatedAt:Date.now()}})}
+async function edit(id,overrides,patch={}){return change(id,r=>{if(!r)throw Error('La pista ya no está en el catálogo.');const o={};for(const k of fields)if(Object.prototype.hasOwnProperty.call(overrides,k))o[k]=clean(overrides[k]);const now=Date.now(),m=libraryMeta(r);if(Object.hasOwn(patch,'room')){m.room=clean(patch.room);m.roomAt=now}if(Object.hasOwn(patch,'cover')){if(patch.cover&&!coverData(patch.cover))throw Error('Carátula no válida.');m.cover=coverData(patch.cover);m.coverAt=now}return {...r,overrides:o,libraryMeta:m,updatedAt:now}})}
 async function favorite(id){return change(id,r=>{if(!r)throw Error('Pista no encontrada.');return {...r,favorite:!r.favorite,updatedAt:Date.now()}})}
 async function remove(id){return change(id,()=>null)}
 function sanitize(r){
  if(!r||!/^([a-f0-9]{64})$/.test(r.id)||!clean(r.name)||!Number.isFinite(r.size)||r.size<1)throw Error('Registro de copia no válido.');
  const tags={},overrides={};if(r.tags?.bitrate)tags.bitrate=clean(r.tags.bitrate);for(const k of fields){if(r.tags&&Object.prototype.hasOwnProperty.call(r.tags,k))tags[k]=clean(r.tags[k]);if(r.overrides&&Object.prototype.hasOwnProperty.call(r.overrides,k))overrides[k]=clean(r.overrides[k])}
  const now=Date.now(),out={id:r.id,name:clean(r.name),size:r.size,lastModified:finite(r.lastModified)||0,paths:Array.isArray(r.paths)?r.paths.map(clean).filter(Boolean).slice(0,40):[clean(r.name)],tags,overrides,favorite:!!r.favorite,createdAt:finite(r.createdAt)||now,updatedAt:finite(r.updatedAt)||now,frameBitrate:finite(r.frameBitrate),exactBitrate:finite(r.exactBitrate),vbr:!!r.vbr,mp3Duration:finite(r.mp3Duration)};
+ if(r.libraryMeta&&typeof r.libraryMeta==='object')out.libraryMeta=libraryMeta(r);
  if(r.analysis&&typeof r.analysis==='object'){out.analysis={key:clean(r.analysis.key),state:clean(r.analysis.state)};for(const k of ['bpm','lufs','sample','rms','suggested','tp','crest','variation','duration','at'])out.analysis[k]=finite(r.analysis[k])}
  return out;
 }
 async function mergeBackup(data){
  if(data?.format!=='ferhugar-music-library-v1'||!Array.isArray(data.tracks))throw Error('Selecciona una copia JSON de Ferhugar Music Library.');
  const list=data.tracks.map(sanitize);let count=0;for(const r of list){await change(r.id,old=>{
-  if(!old){count++;return r}if(r.updatedAt>old.updatedAt){count++;return {...r,analysis:r.analysis||old.analysis,paths:[...new Set([...(old.paths||[]),...r.paths])].slice(0,40)}}return {...old,analysis:old.analysis||r.analysis,paths:[...new Set([...(old.paths||[]),...r.paths])].slice(0,40)}
+  if(!old){count++;return r}const a=libraryMeta(old),b=libraryMeta(r),m={...a};for(const key of ['room','cover'])if(b[key+'At']>a[key+'At']){m[key]=b[key];m[key+'At']=b[key+'At']}const newer=r.updatedAt>old.updatedAt;if(newer||m.roomAt>a.roomAt||m.coverAt>a.coverAt)count++;const primary=newer?r:old,secondary=newer?old:r;return {...primary,libraryMeta:m,analysis:primary.analysis||secondary.analysis,paths:[...new Set([...(old.paths||[]),...r.paths])].slice(0,40)}
  })}return count;
 }
-window.FHMusicDB={all,read,identity,capture,captureAnalysis,edit,favorite,remove,mergeBackup,values,keyCode,id3Key,fields};
+window.FHMusicDB={all,read,identity,capture,captureAnalysis,edit,favorite,remove,mergeBackup,values,coverData,keyCode,id3Key,fields};
 })();
