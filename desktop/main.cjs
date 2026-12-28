@@ -22,7 +22,7 @@ function safeMp3(value){
  if(typeof value!=='string'||value.length>32767||/[\0\r\n]/.test(value))throw Error('Ruta inválida.');
  const p=path.win32.normalize(value);
  if(!path.win32.isAbsolute(p)||p.startsWith('\\\\?\\')||p.startsWith('\\\\.\\')||!/^([a-z]:\\|\\\\[^\\]+\\[^\\]+\\)/i.test(p)||!p.toLowerCase().endsWith('.mp3'))throw Error('La ruta no es un MP3 absoluto de Windows.');
- const info=fs.statSync(p);if(!info.isFile())throw Error('El MP3 no está disponible.');
+ let info;try{info=fs.statSync(p)}catch(err){throw Error(err.code==='EACCES'||err.code==='EPERM'?'Windows no permite leer el MP3.':'No se encuentra el MP3 en la ruta registrada: '+p)}if(!info.isFile())throw Error('El MP3 no está disponible.');
  return {p,size:info.size};
 }
 function allowedExternal(value){try{const u=new URL(value);return u.protocol==='https:'&&u.hostname==='ferhugar.github.io'}catch{return false}}
