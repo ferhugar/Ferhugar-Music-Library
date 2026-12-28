@@ -1,4 +1,6 @@
-# Ferhugar Music Library Desktop 3.3
+# Ferhugar Music Library Desktop 3.3.1
+
+Icono exclusivo FH dorado sobre vinilo negro, incluido en el ejecutable, instalador y ventana de Windows.
 
 Aplicación de Windows x64, basada en la misma interfaz premium de la biblioteca web. No es una PWA: usa el arrastre nativo de archivos con Electron.
 
