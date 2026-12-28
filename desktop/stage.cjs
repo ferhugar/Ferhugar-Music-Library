@@ -27,7 +27,6 @@ patch('music-library-ui.js',[
 patch('library-desk.js',[
  ["async function remember(id,file,handle){files.set(id,file);if(!handle)return;","async function remember(id,file,handle){files.set(id,file);const p=window.FHNative.pathForFile(file);if(p)await db.associatePath(id,p);if(!handle)return;"],
  ["async function pick(folder){if(picking)return;","async function pick(folder){e(folder?'folder':'files').click();return;if(picking)return;"],
- ["try{let f=files.get(id);if(!f){const h=await getHandle(id);","try{let f=files.get(id);if(!f&&resolveTrack(id)){try{const data=await window.FHNative.readTrack(windowsPath(resolveTrack(id)),id);f=new File([data],tracks.get(id).name,{type:'audio/mpeg'});files.set(id,f)}catch{}}if(!f){const h=await getHandle(id);"],
  ["e('linkAudio').onclick=async()=>{if(!current)return;","e('linkAudio').onclick=async()=>{e('audioFile').click();return;if(!current)return;"],
  ["if(!dragPaths(ids,ev.dataTransfer))","if(window.FHNative){ev.preventDefault();const paths=ids.map(resolveTrack);if(paths.some(p=>!p)){ui.status('Configura primero la ruta real de los MP3. Pulsa Arrastrar a Rekordbox para abrir las rutas.');return}window.FHNative.startDrag(paths.map(windowsPath));return}\n if(!dragPaths(ids,ev.dataTransfer))"],
  ["e('dragSelected').onclick=()=>{const ids=selectionIds(),paths=ids.map(resolveTrack);if(!paths.length)return;if(paths.some(p=>!p)){openExport('selection');return}openNative(paths)};","e('dragSelected').onclick=()=>{if(selectionIds().length)openExport('selection')};"]

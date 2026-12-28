@@ -1,6 +1,6 @@
-# Ferhugar Music Library Desktop 3.3.2
+# Ferhugar Music Library Desktop 3.3.3
 
-Recuperación de carátulas ID3/APIC/PIC: lectura al importar o reproducir; «Carátulas MP3» recupera las de la selección o los resultados filtrados. Las imágenes manuales se conservan; el botón en la ficha permite leer la original. Miniaturas y reproductor muestran la carátula. No se modifican los MP3.
+Recuperación de carátulas ID3/APIC/PIC: lectura al importar o reproducir; «Carátulas MP3» recupera las de la selección o los resultados filtrados. Las imágenes manuales se conservan; el botón en la ficha permite leer la original. La carátula aparece en el reproductor y en una columna independiente de la vista Detalles; la vista compacta queda limpia. Doble clic (o Intro) en una pista de la biblioteca para reproducirla; doble clic también en listas. No se modifican los MP3.
 
 Icono exclusivo FH dorado sobre vinilo negro, incluido en el ejecutable, instalador y ventana de Windows.
 

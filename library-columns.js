@@ -2,7 +2,7 @@
 'use strict';
 const table=document.querySelector('.tracks-panel table'),wrap=document.querySelector('.tracks-panel .tablewrap'),headers=[...table.querySelectorAll('th[data-col]')];
 const config={
- title:[90,156,520,3],artist:[74,118,400,2],duration:[48,65,155,0],album:[65,100,430,2],genre:[55,80,330,1],room:[53,84,330,1],era:[50,65,180,0],bpm:[43,55,120,0],key:[58,73,230,0],camelot:[58,66,125,0],bitrate:[52,68,170,0],lufs:[47,58,140,0],state:[68,88,200,0],actions:[106,123,220,0]
+ title:[90,156,520,3],artist:[74,118,400,2],duration:[48,65,155,0],album:[65,100,430,2],cover:[66,82,140,0],genre:[55,80,330,1],room:[53,84,330,1],era:[50,65,180,0],bpm:[43,55,120,0],key:[58,73,230,0],camelot:[58,66,125,0],bitrate:[52,68,170,0],lufs:[47,58,140,0],state:[68,88,200,0],actions:[106,123,220,0]
 };
 const compact=new Set(['title','artist','duration','album','genre','room','era','bpm','camelot','bitrate','actions']);
 const storageKey='fh-library-column-widths-v1';
