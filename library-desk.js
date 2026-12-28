@@ -127,7 +127,8 @@ function renderSelection(){
  const visible=new Set(filteredIds);for(const id of selectedTracks)if(!visible.has(id)||!tracks.has(id))selectedTracks.delete(id);
  const ids=selectionIds();for(const tr of e('rows').querySelectorAll('tr[data-track-id]'))tr.setAttribute('aria-selected',String(selectedTracks.has(tr.dataset.trackId)));
  const has=ids.length>0;e('selectionBar').classList.toggle('selected',has);e('selectionSummary').textContent=has?ids.length+' '+(ids.length===1?'pista seleccionada':'pistas seleccionadas'):'Selecciona una pista · Ctrl o Mayús para varias';
- for(const id of ['dragSelected','copySelection','exportSelection','clearSelection'])e(id).disabled=!has;
+ for(const id of ['dragSelected','copySelection','exportSelection','clearSelection','bulkEditTracks','removeSelectedTracks'])e(id).disabled=!has;
+ e('selectAllTracks').disabled=!filteredIds.length||ids.length===filteredIds.length;
 }
 function selectTrack(id,ev){
  if(!tracks.has(id))return;const multi=ev.ctrlKey||ev.metaKey;
@@ -140,9 +141,94 @@ const rowFrom=ev=>ev.target.closest('tr[data-track-id]');
 e('rows').addEventListener('click',ev=>{const tr=rowFrom(ev);if(!tr||ev.target.closest('button,input,select,a'))return;selectTrack(tr.dataset.trackId,ev)});
 e('rows').addEventListener('keydown',ev=>{const tr=rowFrom(ev);if(!tr||ev.target!==tr)return;
  if(ev.key===' '||ev.key==='Enter'){ev.preventDefault();selectTrack(tr.dataset.trackId,ev)}
- else if((ev.ctrlKey||ev.metaKey)&&ev.key.toLowerCase()==='a'){ev.preventDefault();for(const id of filteredIds)selectedTracks.add(id);renderSelection()}
+ else if((ev.ctrlKey||ev.metaKey)&&ev.key.toLowerCase()==='a'){ev.preventDefault();selectAllTracks()}
 });
 e('clearSelection').onclick=()=>{selectedTracks.clear();anchorTrack='';renderSelection()};
+function selectAllTracks(){selectedTracks.clear();for(const id of filteredIds)if(tracks.has(id))selectedTracks.add(id);anchorTrack=filteredIds[0]||'';renderSelection()}
+e('selectAllTracks').onclick=selectAllTracks;
+
+// Header click targets the requested column, without changing the existing row
+// selection. With no selected rows it explicitly previews all filtered results.
+const bulkDialog=e('bulkEditDialog'),bulkField=e('bulkField'),bulkValue=e('bulkValue'),bulkStatus=e('bulkStatus');
+const bulkLabels={room:'Sala',genre:'Género',album:'Álbum',artist:'Artista',era:'Época',year:'Año',title:'Título'};
+let bulkIds=[],bulkWorking=false;
+const countText=n=>n.toLocaleString('es-ES')+' '+(n===1?'pista':'pistas');
+function bulkPreview(){
+ const value=bulkValue.value.trim(),field=bulkField.value;
+ const nonEmpty=bulkIds.reduce((n,id)=>n+(String(db.values(tracks.get(id)||{name:''})[field]??'').trim()?1:0),0);
+ const replacing=value?bulkIds.reduce((n,id)=>{const old=String(db.values(tracks.get(id)||{name:''})[field]??'');return n+(old&&old!==value?1:0)},0):0;
+ e('bulkPreview').textContent=value?(replacing?countText(replacing)+' ya tienen otro valor en '+bulkLabels[field].toLowerCase()+' y se sustituirá.':'No se reemplazarán valores distintos ya existentes.'):(nonEmpty?countText(nonEmpty)+' ya tienen un valor en esta columna.':'Esta columna está vacía en las pistas elegidas.');
+ e('bulkApply').textContent='Aplicar a '+countText(bulkIds.length);
+ e('bulkApply').disabled=bulkWorking||!value||!bulkIds.length||(field==='year'&&!/^\d{4}$/.test(value));
+}
+function bulkFieldChanged(){
+ const k=bulkField.value;bulkValue.value='';bulkValue.maxLength=k==='year'?4:600;bulkValue.inputMode=k==='year'?'numeric':'text';bulkValue.placeholder=k==='room'?'Ej. Attica':k==='year'?'Ej. 1995':'Introduce '+bulkLabels[k].toLowerCase();
+ const vals=[...new Set([...tracks.values()].map(r=>String(db.values(r)[k]??'')).filter(Boolean))].sort(cmp).slice(0,1000);
+ e('bulkSuggestions').replaceChildren(...vals.map(val=>{const option=node('option');option.value=val;return option}));
+ bulkStatus.textContent='';bulkPreview();
+}
+function openBulk(field='room',allowAll=false){
+ if(bulkWorking||!e('progress').hidden){ui.status('Espera a que termine la operación en curso.',true);return}
+ const selectedIds=selectionIds();
+ bulkIds=selectedIds.length?[...selectedIds]:allowAll?filteredIds.filter(id=>tracks.has(id)):[];
+ if(!bulkIds.length){ui.status('No hay pistas para editar. Selecciona pistas de la biblioteca.',true);return}
+ bulkField.value=bulkLabels[field]?field:'room';
+ e('bulkScope').textContent=(selectedIds.length?'Selección actual: ':'Todos los resultados del filtro: ')+countText(bulkIds.length)+(bulkIds.length>50?' (incluidas otras páginas)':'');
+ bulkFieldChanged();bulkDialog.showModal();bulkValue.focus();
+}
+e('bulkEditTracks').onclick=()=>openBulk();
+document.querySelectorAll('[data-bulk-field]').forEach(button=>button.onclick=()=>openBulk(button.dataset.bulkField,true));
+bulkField.onchange=bulkFieldChanged;bulkValue.oninput=bulkPreview;
+e('bulkCancel').onclick=()=>{if(!bulkWorking)bulkDialog.close()};
+bulkDialog.addEventListener('cancel',ev=>{if(bulkWorking)ev.preventDefault()});
+e('bulkEditForm').onsubmit=async ev=>{
+ ev.preventDefault();if(bulkWorking||e('bulkApply').disabled)return;
+ if(!e('progress').hidden){bulkStatus.textContent='Espera a que termine la operación en curso.';return}
+ const field=bulkField.value,val=bulkValue.value.trim(),ids=bulkIds.slice();
+ bulkWorking=true;bulkField.disabled=bulkValue.disabled=e('bulkApply').disabled=e('bulkCancel').disabled=true;bulkStatus.textContent='Guardando los cambios…';
+ // Prevent update/restart and other catalogue imports while this transaction runs.
+ e('progress').hidden=false;e('progressText').textContent='Editando '+countText(ids.length)+'…';e('progressBar').removeAttribute('value');e('stop').hidden=true;
+ try{
+  const result=await db.bulkEdit(ids,field,val);
+  bulkDialog.close();await ui.refresh();
+  ui.status(bulkLabels[field]+': «'+val+'» · '+countText(result.changed)+' actualizada'+(result.changed===1?'':'s')+(result.unchanged?' · '+result.unchanged+' ya tenían ese valor':'')+(result.missing?' · '+result.missing+' no disponibles':'')+'.');
+ }catch(err){bulkStatus.textContent='No se guardaron los cambios: '+err.message}
+ finally{e('progress').hidden=true;e('stop').hidden=false;bulkWorking=false;bulkField.disabled=bulkValue.disabled=e('bulkCancel').disabled=false;bulkPreview()}
+};
+
+// Preview the exact selected record(s), including registered paths to
+// distinguish versions that share a title. The physical files stay untouched.
+const removeDialog=e('removeSelectionDialog');let removalIds=[],removing=false;
+e('removeSelectedTracks').onclick=()=>{
+ if(removing||!e('progress').hidden){ui.status('Espera a que termine la operación en curso.',true);return}
+ removalIds=selectionIds().slice();if(!removalIds.length)return;
+ e('removeSelectionCount').textContent=countText(removalIds.length)+' seleccionada'+(removalIds.length===1?'':'s');
+ e('removeSelectionStatus').textContent='';
+ e('removeSelectionConfirm').textContent='Quitar '+countText(removalIds.length);
+ const preview=e('removeSelectionPreview');preview.replaceChildren();
+ for(const id of removalIds.slice(0,100)){
+  const r=tracks.get(id),v=db.values(r),box=node('div');
+  box.append(node('strong',[v.title,v.artist].filter(Boolean).join(' — ')),node('small',r.name),node('small',(r.paths||[]).slice(0,5).join(' · ')||'Sin ruta registrada'));
+  if((r.paths||[]).length>5)box.append(node('small','+'+(r.paths.length-5)+' rutas registradas'));
+  preview.append(box);
+ }
+ if(removalIds.length>100)preview.append(node('p','Y '+countText(removalIds.length-100)+' más.','note'));
+ removeDialog.showModal();
+};
+e('removeSelectionCancel').onclick=()=>{if(!removing)removeDialog.close()};
+removeDialog.addEventListener('cancel',ev=>{if(removing)ev.preventDefault()});
+e('removeSelectionConfirm').onclick=async()=>{
+ if(removing||!removalIds.length||!e('progress').hidden)return;
+ removing=true;e('removeSelectionConfirm').disabled=e('removeSelectionCancel').disabled=true;
+ e('removeSelectionStatus').textContent='Quitando fichas…';
+ e('progress').hidden=false;e('progressText').textContent='Actualizando catálogo…';e('progressBar').removeAttribute('value');e('stop').hidden=true;
+ try{
+  const result=await db.removeMany(removalIds);
+  selectedTracks.clear();anchorTrack='';removeDialog.close();await ui.refresh();
+  ui.status(countText(result.removed)+' retirada'+(result.removed===1?'':'s')+' del catálogo. Los MP3 originales están intactos.'+(result.missing?' · '+result.missing+' ya no estaban en el catálogo.':''));
+ }catch(err){e('removeSelectionStatus').textContent='No se quitaron las pistas: '+err.message}
+ finally{removing=false;e('removeSelectionConfirm').disabled=e('removeSelectionCancel').disabled=false;e('progress').hidden=true;e('stop').hidden=false}
+};
 function resolveTrack(id){const r=tracks.get(id);if(!r)return'';const p=manualPaths[id]||rb.resolve(rb.split(r),roots);return rb.valid(p)&&/\.mp3$/i.test(p)?p:''}
 function windowsPath(p){return /^[A-Za-z]:\//.test(p)||p.startsWith('//')?p.replace(/\//g,'\\'):p}
 function dragPaths(ids,dt){

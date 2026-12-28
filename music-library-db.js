@@ -124,8 +124,67 @@ async function captureAnalysis(f,t,m,state){
  return capture(f,{bpm:finite(t?.bpm)>0?finite(t.bpm):null,key:keyCode(k)?k:null,lufs:finite(t?.loudness),sample:finite(t?.sample),rms:finite(t?.rms),suggested:finite(t?.suggested),tp:m&&!m.uncertain?finite(m.tp):null,crest:finite(m?.crest),variation:finite(m?.variation),duration:finite(m?.duration),state:clean(state)});
 }
 async function edit(id,overrides,patch={}){return change(id,r=>{if(!r)throw Error('La pista ya no está en el catálogo.');const o={};for(const k of fields)if(Object.prototype.hasOwnProperty.call(overrides,k))o[k]=clean(overrides[k]);const now=Date.now(),m=libraryMeta(r);if(Object.hasOwn(patch,'room')){m.room=clean(patch.room);m.roomAt=now}if(Object.hasOwn(patch,'cover')){if(patch.cover&&!coverData(patch.cover))throw Error('Carátula no válida.');m.cover=coverData(patch.cover);m.coverAt=now}return {...r,overrides:o,libraryMeta:m,updatedAt:now}})}
+// Bulk classification updates one field in one transaction. Fetch the latest record
+// before writing so that cover, analysis, paths and other overrides stay intact.
+const bulkFields=['room','genre','album','artist','era','year','title'];
+async function bulkEdit(ids,field,value){
+ if(!bulkFields.includes(field))throw Error('Esta columna no admite edición en bloque.');
+ if(!Array.isArray(ids)||ids.some(id=>typeof id!=='string'||!/^[a-f0-9]{64}$/.test(id)))throw Error('Selección no válida.');
+ const unique=[...new Set(ids)],val=clean(value);
+ if(!unique.length||!val)throw Error('Selecciona pistas e introduce un valor.');
+ if(field==='year'&&!/^\d{4}$/.test(val))throw Error('Introduce un año de cuatro cifras.');
+ const d=await open(),now=Date.now();
+ return new Promise((ok,no)=>{
+  const tx=d.transaction(STORE,'readwrite'),store=tx.objectStore(STORE);
+  const result={total:unique.length,changed:0,unchanged:0,missing:0};let index=0,failure;
+  const abort=err=>{failure=err;try{tx.abort()}catch{no(err)}};
+  function next(){
+   if(index>=unique.length)return;
+   try{
+    const req=store.get(unique[index++]);
+    req.onsuccess=()=>{
+     try{
+      const r=req.result;
+      if(!r)result.missing++;
+      else if(String(values(r)[field]??'')===val)result.unchanged++;
+      else{
+       let updated;
+       if(field==='room')updated={...r,libraryMeta:{...(r.libraryMeta||{}),room:val,roomAt:now},updatedAt:now};
+       else updated={...r,overrides:{...(r.overrides||{}),[field]:val},updatedAt:now};
+       store.put(updated);result.changed++;
+      }
+      next();
+     }catch(err){abort(err)}
+    };
+   }catch(err){abort(err)}
+  }
+  tx.oncomplete=()=>{if(result.changed)notify();ok(result)};
+  tx.onabort=()=>no(failure||tx.error||Error('No se guardaron los cambios.'));
+  tx.onerror=()=>{}; // Let IndexedDB abort atomically on failed requests.
+  next();
+ });
+}
 async function favorite(id){return change(id,r=>{if(!r)throw Error('Pista no encontrada.');return {...r,favorite:!r.favorite,updatedAt:Date.now()}})}
 async function remove(id){return change(id,()=>null)}
+// Remove selected catalogue records only; never remove or alter audio files.
+async function removeMany(ids){
+ if(!Array.isArray(ids)||ids.some(id=>typeof id!=='string'||!/^[a-f0-9]{64}$/.test(id)))throw Error('Selección no válida.');
+ const unique=[...new Set(ids)];if(!unique.length)return {removed:0,missing:0};
+ const d=await open();
+ return new Promise((ok,no)=>{
+  const tx=d.transaction(STORE,'readwrite'),store=tx.objectStore(STORE);
+  let index=0,removed=0,missing=0,failure;
+  const abort=err=>{failure=err;try{tx.abort()}catch{no(err)}};
+  function next(){
+   if(index>=unique.length)return;
+   try{const req=store.get(unique[index++]);req.onsuccess=()=>{try{if(req.result){store.delete(req.result.id);removed++}else missing++;next()}catch(err){abort(err)}}}catch(err){abort(err)}
+  }
+  tx.oncomplete=()=>{if(removed)notify();ok({removed,missing})};
+  tx.onabort=()=>no(failure||tx.error||Error('No se pudo quitar la selección.'));
+  tx.onerror=()=>{};next();
+ });
+}
+
 function sanitize(r){
  if(!r||!/^([a-f0-9]{64})$/.test(r.id)||!clean(r.name)||!Number.isFinite(r.size)||r.size<1)throw Error('Registro de copia no válido.');
  const tags={},overrides={};if(r.tags?.bitrate)tags.bitrate=clean(r.tags.bitrate);for(const k of fields){if(r.tags&&Object.prototype.hasOwnProperty.call(r.tags,k))tags[k]=clean(r.tags[k]);if(r.overrides&&Object.prototype.hasOwnProperty.call(r.overrides,k))overrides[k]=clean(r.overrides[k])}
@@ -140,5 +199,5 @@ async function mergeBackup(data){
   if(!old){count++;return r}const a=libraryMeta(old),b=libraryMeta(r),m={...a};for(const key of ['room','cover'])if(b[key+'At']>a[key+'At']){m[key]=b[key];m[key+'At']=b[key+'At']}const newer=r.updatedAt>old.updatedAt;if(newer||m.roomAt>a.roomAt||m.coverAt>a.coverAt)count++;const primary=newer?r:old,secondary=newer?old:r;return {...primary,libraryMeta:m,analysis:primary.analysis||secondary.analysis,paths:[...new Set([...(old.paths||[]),...r.paths])].slice(0,40)}
  })}return count;
 }
-window.FHMusicDB={all,read,identity,capture,captureAnalysis,edit,favorite,remove,mergeBackup,values,coverData,keyCode,id3Key,fields};
+window.FHMusicDB={all,read,identity,capture,captureAnalysis,edit,bulkEdit,bulkFields,favorite,remove,removeMany,mergeBackup,values,coverData,keyCode,id3Key,fields};
 })();

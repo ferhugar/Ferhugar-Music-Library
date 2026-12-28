@@ -1,6 +1,6 @@
 {
   "name": "ferhugar-music-library-desktop",
-  "version": "3.1.0",
+  "version": "3.2.0",
   "description": "Ferhugar Music Library - biblioteca musical de escritorio",
   "author": "Ferhugar",
   "main": "main.cjs",
