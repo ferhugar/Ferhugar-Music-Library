@@ -2,6 +2,7 @@
 const {app,BrowserWindow,protocol,ipcMain,nativeImage,shell,session,dialog}=require('electron');
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
 const {createUpdater}=require('./updater.cjs');
+const {attachCatalog}=require('./catalog.cjs');
 const origin='fh-library://desktop';
 const uiRoot=path.join(__dirname,'ui');
 // Keep catalogue data outside the installation directory, including across portable updates.
@@ -113,7 +114,7 @@ if(!single){app.quit()}else{
   });
   session.defaultSession.setPermissionRequestHandler((wc,permission,callback)=>callback(false));
   session.defaultSession.setPermissionCheckHandler(()=>false);
-  registerHandlers();makeWindow();
+  attachCatalog(ipcMain,app,localSender);registerHandlers();makeWindow();
  });
  app.on('window-all-closed',()=>app.quit());
 }

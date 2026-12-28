@@ -7,7 +7,7 @@ const channel=typeof BroadcastChannel==='function'?new BroadcastChannel('fh-musi
 const fields=['title','artist','album','genre','year','era','bpm','key','camelot'];
 const clean=v=>String(v??'').replace(/\0/g,'').trim().slice(0,600);
 const coverData=v=>typeof v==='string'&&v.length<=700000&&/^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(v)?v:'';
-const libraryMeta=r=>{const m=r.libraryMeta||{};return {room:clean(m.room),cover:coverData(m.cover),roomAt:finite(m.roomAt)||0,coverAt:finite(m.coverAt)||0}};
+const libraryMeta=r=>{const m=r.libraryMeta||{};return {...m,room:clean(m.room),cover:coverData(m.cover),roomAt:finite(m.roomAt)||0,coverAt:finite(m.coverAt)||0}};
 const finite=v=>typeof v==='number'&&Number.isFinite(v)?v:null;
 const number=v=>{if(v==null||v==='')return null;const n=Number(v);return Number.isFinite(n)?n:null};
 function open(){
@@ -19,15 +19,55 @@ function open(){
  }).catch(e=>{opening=null;throw e});
  return opening;
 }
-async function read(id){const d=await open();return new Promise((ok,no)=>{const r=d.transaction(STORE).objectStore(STORE).get(id);r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)})}
-async function all(){const d=await open();return new Promise((ok,no)=>{const r=d.transaction(STORE).objectStore(STORE).getAll();r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)})}
-async function change(id,fn){
+async function legacyRead(id){const d=await open();return new Promise((ok,no)=>{const r=d.transaction(STORE).objectStore(STORE).get(id);r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)})}
+async function legacyAll(){const d=await open();return new Promise((ok,no)=>{const r=d.transaction(STORE).objectStore(STORE).getAll();r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)})}
+async function legacyChange(id,fn){
  const d=await open();let value;return new Promise((ok,no)=>{
   const tx=d.transaction(STORE,'readwrite'),s=tx.objectStore(STORE),r=s.get(id);
   r.onsuccess=()=>{try{value=fn(r.result);if(value)s.put(value);else s.delete(id)}catch(e){try{tx.abort()}catch{}no(e)}};
   tx.oncomplete=()=>{notify();ok(value)};tx.onerror=()=>no(tx.error);tx.onabort=()=>no(tx.error||Error('Cambio cancelado'));
  });
 }
+// Studio 7 and Desktop 3.3 use the same SQLite catalogue through IPC.
+const native=window.FHNative?.catalogCAS?window.FHNative:null;
+let migration,seen,polling=false,connectionFailed=false;
+function mergeCatalog(old,r){
+ if(!old)return r;
+ const newer=(r.updatedAt||0)>(old.updatedAt||0),p=newer?r:old,q=newer?old:r;
+ const a=old.libraryMeta||{},b=r.libraryMeta||{},m={...b,...a};
+ for(const k of ['room','cover','comment','custom']){const ts=k+'At';if((b[ts]||0)>(a[ts]||0)||(!a[ts]&&!b[ts]&&!(k in a)&&k in b)){m[k]=b[k];m[ts]=b[ts]||0}}
+ const oa=old.optimization||{},ob=r.optimization||{},mark=(ob.checkedAt||0)>(oa.checkedAt||0)?ob:oa,verified=(ob.verifiedAt||0)>(oa.verifiedAt||0)?ob:oa;
+ const optimization=old.optimization||r.optimization?{...ob,...oa,...verified,...(typeof mark.checked==='boolean'?{checked:mark.checked,checkedAt:mark.checkedAt,manual:mark.manual}:{})}:undefined;
+ const analysis=(r.analysis?.at||0)>(old.analysis?.at||0)?r.analysis:old.analysis||r.analysis;
+ return {...q,...p,libraryMeta:m,...(optimization?{optimization}:{}),analysis,tags:{...q.tags,...p.tags},overrides:{...q.overrides,...p.overrides},paths:[...new Set([...(old.paths||[]),...(r.paths||[])])].slice(0,40),favorite:!!(old.favorite||r.favorite),createdAt:Math.min(old.createdAt||Date.now(),r.createdAt||Date.now())};
+}
+async function nativeChange(id,fn,{skipTombstone=false,announce=true}={}){
+ for(let attempt=0;attempt<30;attempt++){
+  const row=await native.catalogRead(id);if(skipTombstone&&row.rev&&!row.record)return undefined;
+  const record=fn(row.record||undefined);
+  if(await native.catalogCAS(id,row.rev,record||null)){if(announce)notify();return record}
+ }
+ throw Error('El catálogo compartido está ocupado. Vuelve a intentarlo.');
+}
+async function migrate(){
+ if(!native)return;
+ if(!migration)migration=(async()=>{
+  // New marker: some users ran the older suite and then the independent 3.2.
+  // Keep the entire old IndexedDB intact; only merge once and respect tombstones.
+  if(localStorage.getItem('fh-library-33-shared-migrated-1')!=='1'){
+   const records=await legacyAll();
+   for(const r of records){if(!r?.id)continue;await nativeChange(r.id,old=>mergeCatalog(old,r),{skipTombstone:true,announce:false})}
+   localStorage.setItem('fh-library-33-shared-migrated-1','1');
+   localStorage.setItem('fh-suite-catalog-migrated-1','1');
+  }
+  seen=await native.catalogVersion();
+ })().catch(err=>{migration=null;throw err});
+ return migration;
+}
+async function all(){if(!native)return legacyAll();await migrate();return native.catalogAll()}
+async function read(id){if(!native)return legacyRead(id);await migrate();return (await native.catalogRead(id)).record||undefined}
+async function change(id,fn){if(!native)return legacyChange(id,fn);await migrate();return nativeChange(id,fn)}
+if(native)setInterval(async()=>{if(polling)return;polling=true;try{await migrate();const n=await native.catalogVersion();if(n!==seen||connectionFailed){seen=n;connectionFailed=false;window.dispatchEvent(new Event('fh-library-change'))}}catch(err){connectionFailed=true;console.warn('Catálogo compartido',err.message);const e=typeof document!=='undefined'&&document.querySelector('#sync span');if(e)e.textContent='Catálogo compartido no disponible'}finally{polling=false}},1500);
 function notify(){channel?.postMessage({type:'updated'});window.dispatchEvent(new Event('fh-library-change'))}
 channel?.addEventListener('message',e=>{if(e.data?.type==='updated')window.dispatchEvent(new Event('fh-library-change'))});
 async function identity(f){
@@ -106,7 +146,7 @@ function values(r){
  const a=r.analysis||{}, t=r.tags||{}, o=r.overrides||{}, own=k=>Object.prototype.hasOwnProperty.call(o,k), get=k=>own(k)?o[k]:t[k]||'';
  const raw=own('bpm')?number(o.bpm):number(t.bpm)||a.bpm||null, key=own('key')?o.key:t.key||a.key||'';
  const year=get('year'),tagBitrate=parseFloat(t.bitrate),inferred=/^\d{4}/.test(year)?Math.floor(Number(year.slice(0,4))/10)*10+'s':'';
- return {title:get('title')||r.name.replace(/\.mp3$/i,''),artist:get('artist'),album:get('album'),genre:get('genre'),room:clean(r.libraryMeta?.room),year,era:get('era')||(!own('era')?inferred:''),bpm:raw>0?raw:null,key,camelot:own('camelot')?keyCode(o.camelot):(own('key')?keyCode(key):keyCode(t.camelot)||keyCode(key)),bitrate:r.exactBitrate|| (a.duration>0?Math.round(r.size*8/a.duration/1000):r.frameBitrate|| (tagBitrate>0?tagBitrate:null)),bitrateType:r.exactBitrate?(r.vbr?'VBR medio':'CBR'):(a.duration>0?'promedio aprox.':r.frameBitrate?'primera trama':'etiqueta ID3'),duration:a.duration??r.mp3Duration??null};
+ return {title:get('title')||r.name.replace(/\.mp3$/i,''),artist:get('artist'),album:get('album'),genre:get('genre'),room:r.libraryMeta?.roomAt?clean(r.libraryMeta.room):clean(r.libraryMeta?.room||t.room),year,era:get('era')||(!own('era')?inferred:''),bpm:raw>0?raw:null,key,camelot:own('camelot')?keyCode(o.camelot):(own('key')?keyCode(key):keyCode(t.camelot)||keyCode(key)),bitrate:r.exactBitrate|| (a.duration>0?Math.round(r.size*8/a.duration/1000):r.frameBitrate|| (tagBitrate>0?tagBitrate:null)),bitrateType:r.exactBitrate?(r.vbr?'VBR medio':'CBR'):(a.duration>0?'promedio aprox.':r.frameBitrate?'primera trama':'etiqueta ID3'),duration:a.duration??r.mp3Duration??null};
 }
 async function capture(f,analysis=null){
  if(!f||!/\.mp3$/i.test(f.name))throw Error('Selecciona un MP3.');
@@ -133,6 +173,7 @@ async function bulkEdit(ids,field,value){
  const unique=[...new Set(ids)],val=clean(value);
  if(!unique.length||!val)throw Error('Selecciona pistas e introduce un valor.');
  if(field==='year'&&!/^\d{4}$/.test(val))throw Error('Introduce un año de cuatro cifras.');
+ if(native){await migrate();const result=await native.catalogBulkEdit(unique,field,val);if(result.changed)notify();return result}
  const d=await open(),now=Date.now();
  return new Promise((ok,no)=>{
   const tx=d.transaction(STORE,'readwrite'),store=tx.objectStore(STORE);
@@ -170,6 +211,7 @@ async function remove(id){return change(id,()=>null)}
 async function removeMany(ids){
  if(!Array.isArray(ids)||ids.some(id=>typeof id!=='string'||!/^[a-f0-9]{64}$/.test(id)))throw Error('Selección no válida.');
  const unique=[...new Set(ids)];if(!unique.length)return {removed:0,missing:0};
+ if(native){await migrate();const result=await native.catalogRemoveMany(unique);if(result.removed)notify();return result}
  const d=await open();
  return new Promise((ok,no)=>{
   const tx=d.transaction(STORE,'readwrite'),store=tx.objectStore(STORE);
@@ -187,16 +229,17 @@ async function removeMany(ids){
 
 function sanitize(r){
  if(!r||!/^([a-f0-9]{64})$/.test(r.id)||!clean(r.name)||!Number.isFinite(r.size)||r.size<1)throw Error('Registro de copia no válido.');
- const tags={},overrides={};if(r.tags?.bitrate)tags.bitrate=clean(r.tags.bitrate);for(const k of fields){if(r.tags&&Object.prototype.hasOwnProperty.call(r.tags,k))tags[k]=clean(r.tags[k]);if(r.overrides&&Object.prototype.hasOwnProperty.call(r.overrides,k))overrides[k]=clean(r.overrides[k])}
+ const tags={},overrides={};if(r.tags?.bitrate)tags.bitrate=clean(r.tags.bitrate);if(r.tags?.room)tags.room=clean(r.tags.room);if(r.tags?.comment)tags.comment=String(r.tags.comment).slice(0,2000);for(const k of fields){if(r.tags&&Object.prototype.hasOwnProperty.call(r.tags,k))tags[k]=clean(r.tags[k]);if(r.overrides&&Object.prototype.hasOwnProperty.call(r.overrides,k))overrides[k]=clean(r.overrides[k])}
  const now=Date.now(),out={id:r.id,name:clean(r.name),size:r.size,lastModified:finite(r.lastModified)||0,paths:Array.isArray(r.paths)?r.paths.map(clean).filter(Boolean).slice(0,40):[clean(r.name)],tags,overrides,favorite:!!r.favorite,createdAt:finite(r.createdAt)||now,updatedAt:finite(r.updatedAt)||now,frameBitrate:finite(r.frameBitrate),exactBitrate:finite(r.exactBitrate),vbr:!!r.vbr,mp3Duration:finite(r.mp3Duration)};
- if(r.libraryMeta&&typeof r.libraryMeta==='object')out.libraryMeta=libraryMeta(r);
+ if(r.libraryMeta&&typeof r.libraryMeta==='object'){const m=r.libraryMeta;out.libraryMeta={room:clean(m.room),cover:coverData(m.cover),comment:String(m.comment??'').replace(/\0/g,'').slice(0,2000),custom:clean(m.custom),roomAt:finite(m.roomAt)||0,coverAt:finite(m.coverAt)||0,commentAt:finite(m.commentAt)||0,customAt:finite(m.customAt)||0}}
+ if(r.optimization&&typeof r.optimization==='object'){const o=r.optimization;out.optimization={checked:!!o.checked,checkedAt:finite(o.checkedAt)||0,verifiedAt:finite(o.verifiedAt)||0,gain:finite(o.gain),role:['source','copy'].includes(o.role)?o.role:'',mode:clean(o.mode),copyId:/^[a-f0-9]{64}$/.test(o.copyId||'')?o.copyId:'',manual:!!o.manual}}
  if(r.analysis&&typeof r.analysis==='object'){out.analysis={key:clean(r.analysis.key),state:clean(r.analysis.state)};for(const k of ['bpm','lufs','sample','rms','suggested','tp','crest','variation','duration','at'])out.analysis[k]=finite(r.analysis[k])}
  return out;
 }
 async function mergeBackup(data){
  if(data?.format!=='ferhugar-music-library-v1'||!Array.isArray(data.tracks))throw Error('Selecciona una copia JSON de Ferhugar Music Library.');
  const list=data.tracks.map(sanitize);let count=0;for(const r of list){await change(r.id,old=>{
-  if(!old){count++;return r}const a=libraryMeta(old),b=libraryMeta(r),m={...a};for(const key of ['room','cover'])if(b[key+'At']>a[key+'At']){m[key]=b[key];m[key+'At']=b[key+'At']}const newer=r.updatedAt>old.updatedAt;if(newer||m.roomAt>a.roomAt||m.coverAt>a.coverAt)count++;const primary=newer?r:old,secondary=newer?old:r;return {...primary,libraryMeta:m,analysis:primary.analysis||secondary.analysis,paths:[...new Set([...(old.paths||[]),...r.paths])].slice(0,40)}
+  if(!old){count++;return r}const merged=mergeCatalog(old,r);if(JSON.stringify(merged)!==JSON.stringify(old))count++;return merged
  })}return count;
 }
 window.FHMusicDB={all,read,identity,capture,captureAnalysis,edit,bulkEdit,bulkFields,favorite,remove,removeMany,mergeBackup,values,coverData,keyCode,id3Key,fields};

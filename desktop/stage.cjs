@@ -8,7 +8,8 @@ for(const name of files)fs.copyFileSync(path.join(root,name),path.join(out,name)
 const patch=(file,changes)=>{const target=path.join(out,file);let s=fs.readFileSync(target,'utf8');for(const [a,b] of changes){assert(s.includes(a),'No se encontró el punto de integración: '+a.slice(0,100));s=s.replace(a,b)}fs.writeFileSync(target,s)};
 patch('index.html',[
  ['</body>','<script src="native-ui.js"></script></body>'],
- ['Tu catálogo se comparte con Ferhugar Music en el mismo navegador y perfil. Para otro dispositivo, utiliza una copia JSON.','El escritorio tiene un catálogo local independiente. Para combinarlo con el catálogo web, utiliza una copia JSON.']
+ ['Comprueba los nombres y las rutas de las pistas seleccionadas. No se borrarán los archivos MP3 de tu ordenador.','Comprueba nombres y rutas. Se quitarán del catálogo compartido de Studio y Music Library, sin borrar los archivos MP3.'],
+ ['Tu catálogo se comparte con Ferhugar Music en el mismo navegador y perfil. Para otro dispositivo, utiliza una copia JSON.','Studio Premium y Music Library comparten el catálogo SQLite local de Windows. Para el navegador, utiliza una copia JSON.']
 ]);
 const index=path.join(out,'index.html');
 fs.writeFileSync(index,fs.readFileSync(index,'utf8').replace(/Premium Edition · \d+(?:\.\d+)+/g,'Desktop Edition · '+desktopVersion).replace(/Versión \d+(?:\.\d+)+ · Premium Edition/g,'Versión '+desktopVersion+' · Desktop Edition'));
@@ -18,7 +19,9 @@ patch('music-library-db.js',[
  ["values,coverData,keyCode","values,associatePath,coverData,keyCode"]
 ]);
 patch('music-library-ui.js',[
- ["textContent='Sincronización local activa'","textContent='Catálogo local de escritorio'"],
+ ["textContent='Sincronización local activa'","textContent='Catálogo compartido con Studio'"],
+ ["Tu catálogo se actualizará automáticamente en este navegador.","Los análisis de Studio Premium aparecerán aquí automáticamente."],
+ ["¿Quitar esta pista del catálogo? El archivo MP3 no se borrará.","¿Quitar esta pista del catálogo compartido de Studio y Music Library? El MP3 no se borrará."],
  ["if('serviceWorker'in navigator&&location.protocol!=='file:')","if(!window.FHNative&&'serviceWorker'in navigator&&location.protocol!=='file:')"]
 ]);
 patch('library-desk.js',[

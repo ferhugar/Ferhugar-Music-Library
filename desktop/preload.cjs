@@ -2,6 +2,12 @@
 const {contextBridge,ipcRenderer,webUtils}=require('electron');
 if(process.isMainFrame){
  contextBridge.exposeInMainWorld('FHNative',Object.freeze({
+  catalogAll:()=>ipcRenderer.invoke('fh:catalog-all'),
+  catalogRead:id=>ipcRenderer.invoke('fh:catalog-read',id),
+  catalogCAS:(id,rev,record)=>ipcRenderer.invoke('fh:catalog-cas',id,rev,record),
+  catalogVersion:()=>ipcRenderer.invoke('fh:catalog-version'),
+  catalogBulkEdit:(ids,field,value)=>ipcRenderer.invoke('fh:catalog-bulk-edit',ids,field,value),
+  catalogRemoveMany:ids=>ipcRenderer.invoke('fh:catalog-remove-many',ids),
   pathForFile(file){try{return webUtils.getPathForFile(file)||''}catch{return ''}},
   startDrag(paths){if(Array.isArray(paths))ipcRenderer.send('fh:native-drag',paths)},
   readTrack(path,id){return ipcRenderer.invoke('fh:native-read',path,id)},

@@ -52,7 +52,7 @@ window.addEventListener('DOMContentLoaded',()=>{
   updateProgress.value=Math.max(0,Math.min(100,state.percent));
   showUpdateState(state.phase==='install'?'Huella SHA-256 verificada. Instalando y reiniciando…':'Descargando actualización: '+Math.round(state.percent)+'%');
  });
- const sync=document.querySelector('#sync span');if(sync)sync.textContent='Catálogo local de escritorio';
+ const sync=document.querySelector('#sync span');if(sync&&sync.textContent==='Conectando catálogo local…')sync.textContent='Conectando catálogo compartido…';
  const drag=document.getElementById('dragSelected');drag.textContent='↗ Arrastrar a Rekordbox';drag.title='Mantén pulsado y arrastra el MP3 original a Rekordbox. Clic para configurar su ruta.';
  window.FHNative.onStatus(text=>window.FHLibraryUI?.status(text,true));
  // All Ferhugar Music links launch the linked local app, never silently open the web edition.
@@ -85,5 +85,5 @@ window.addEventListener('DOMContentLoaded',()=>{
  configButtons.forEach(b=>b.addEventListener('click',()=>void run('chooseMusic','Ferhugar Music vinculada correctamente.')));
  if(unlink)unlink.addEventListener('click',()=>void run('unlinkMusic','Ferhugar Music desvinculada.'));
  window.FHNative.musicStatus().then(renderLink).catch(()=>{});
- const settings=document.querySelector('[data-screen="settings"]');if(settings){const p=document.createElement('p');p.className='note';p.textContent='Edición Windows: tu catálogo de escritorio es independiente del navegador. Usa Copias y exportación para trasladar datos y listas entre ambos.';settings.append(p)}
+ const settings=document.querySelector('[data-screen="settings"]');if(settings){const p=document.createElement('p');p.className='note';p.textContent='Edición Windows: catálogo local compartido con Studio Premium 7. Las pistas y sus análisis se sincronizan automáticamente; las listas de reproducción se guardan en Music Library.';settings.append(p)}
 });
