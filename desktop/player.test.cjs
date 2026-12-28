@@ -29,13 +29,14 @@ class El {
  const headerCols=[...html.matchAll(/<th scope="col" data-col="([^"]+)"/g)].map(x=>x[1]);
  assert.deepEqual(one.children.map(td=>td.dataset.col),headerCols);assert.equal(one.children[0].querySelectorAll('*').some(n=>n.tagName==='img'),false,'title must not contain artwork');
  const cover=one.children.find(td=>td.dataset.col==='cover');assert.equal(cover.children[0].src,image);assert.equal(cover.children[0].draggable,false);assert.equal(two.children.find(td=>td.dataset.col==='cover').textContent,'—');
- rows.emit('click',one);assert.equal(one.attrs['aria-selected'],'true');assert.equal(calls.length,0);
+ rows.emit('click',one);assert.equal(one.attrs['aria-selected'],'true');assert.equal(calls.length,0);assert.equal(e('playerTitle').textContent,'Tema uno');assert.equal(e('playerCoverImage').src,image);assert.equal(e('playerCoverImage').hidden,false);assert.equal(e('libraryAudio').played,undefined);
  rows.emit('click',two,{ctrlKey:true});assert.equal(two.attrs['aria-selected'],'true');assert.equal(one.attrs['aria-selected'],'true');
  rows.emit('dblclick',one.children[0],{ctrlKey:true});assert.equal(calls.length,0);
  rows.emit('dblclick',one.children.at(-1).querySelector('button'));assert.equal(calls.length,0,'action buttons must not trigger double-click playback');
  const dbl=rows.emit('dblclick',one.children[0]);assert(dbl.prevented);assert.equal(e('playerTitle').textContent,'Tema uno');await wait();assert.deepEqual(calls,[[String.raw`L:\antigua\tema1.mp3`,ids[0]],[String.raw`M:\musica\tema1.mp3`,ids[0]]]);assert.equal(e('libraryAudio').played,1);assert.equal(e('playerCoverImage').src,image);
  rows.emit('keydown',two,{key:'Enter'});await wait();assert.equal(e('playerTitle').textContent,'Tema dos');assert.equal(e('libraryAudio').played,2);assert.equal(e('playerCoverImage').hidden,true);
  const playlistRow=e('playlistRows').children[1];playlistRow.emit('dblclick',playlistRow.children[1]);await wait();assert.equal(e('playerTitle').textContent,'Tema uno');assert.equal(e('libraryAudio').played,3);assert.equal(e('playerNext').disabled,true,'playlist uses its own ordering');
- rows.emit('dblclick',three.children[0]);await wait();assert.equal(e('playerTitle').textContent,'Tema tres');assert.equal(e('libraryAudio').played,4);
+ rows.emit('click',three.children[0],{detail:1});rows.emit('click',three.children[0],{detail:2});rows.emit('dblclick',three.children[0]);await wait();assert.equal(e('playerTitle').textContent,'Tema tres');assert.equal(e('libraryAudio').played,4,'second click and dblclick must start only one playback');
+ rows.emit('click',one.children[0],{detail:1});assert.equal(e('playerTitle').textContent,'Tema tres');assert.equal(e('playerCoverImage').src,image);assert.equal(e('playerCoverLabel').hidden,false);assert.equal(e('libraryAudio').played,4,'cover preview does not restart audio');
  console.log('PASS: independent cover cells, single-click and multi-select, double-click and Enter playback, verified path fallback and playlist order');
 })().catch(err=>{console.error(err);process.exitCode=1});

@@ -61,7 +61,7 @@ function renderRows(){
 }
 async function refresh(){
  const version=++refreshVersion;
- try{const items=await db.all();if(version!==refreshVersion)return;tracks=items;e('sync').querySelector('span').textContent='Sincronización local activa';renderStats();renderRows()}
+ try{const items=await db.all();if(version!==refreshVersion)return;const hold=window.FHLibraryDesk?.holdRefresh?.()||0;if(hold){clearTimeout(timer);timer=setTimeout(refresh,hold+30);return}tracks=items;e('sync').querySelector('span').textContent='Sincronización local activa';renderStats();renderRows()}
  catch(err){e('sync').querySelector('span').textContent='Catálogo no disponible';status('No se pudo abrir la base de datos: '+err.message,true)}
 }
 function schedule(){clearTimeout(timer);if(!busy)timer=setTimeout(refresh,240)}

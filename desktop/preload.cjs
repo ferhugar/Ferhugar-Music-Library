@@ -10,6 +10,8 @@ if(process.isMainFrame){
   catalogRemoveMany:ids=>ipcRenderer.invoke('fh:catalog-remove-many',ids),
   pathForFile(file){try{return webUtils.getPathForFile(file)||''}catch{return ''}},
   startDrag(paths){if(Array.isArray(paths))ipcRenderer.send('fh:native-drag',paths)},
+  openAudio(path,id){return ipcRenderer.invoke('fh:native-open-audio',path,id)},
+  releaseAudio(url){return ipcRenderer.invoke('fh:native-release-audio',url)},
   readCover(path,id){return ipcRenderer.invoke('fh:native-cover',path,id)},
   readTrack(path,id){return ipcRenderer.invoke('fh:native-read',path,id)},
   musicStatus(){return ipcRenderer.invoke('fh:music-status')},

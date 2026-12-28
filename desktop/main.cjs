@@ -4,8 +4,10 @@ const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypt
 const {createUpdater}=require('./updater.cjs');
 const {attachCatalog}=require('./catalog.cjs');
 const {readVerifiedCover}=require('./cover-file.cjs');
+const {mediaSources}=require('./audio-source.cjs');
 const coverParser=require('./ui/mp3-cover.js');
 const origin='fh-library://desktop';
+const media=mediaSources(origin);
 const uiRoot=path.join(__dirname,'ui');
 // Keep catalogue data outside the installation directory, including across portable updates.
 app.setName('Ferhugar Music Library');
@@ -13,7 +15,7 @@ if(process.platform==='win32')app.setAppUserModelId('es.ferhugar.musiclibrary.de
 const profile=path.join(app.getPath('appData'),'FerhugarMusicLibraryDesktop','profile');
 fs.mkdirSync(profile,{recursive:true});app.setPath('userData',profile);
 const assets=new Set(['index.html','music-library-db.js','music-library-ui.js','library-layout.js','rekordbox-export.js','library-desk.js','library-columns.js','playlist-import.js','pwa.js','manifest.json','brand-library.webp','fh-icon-192.png','fh-icon-512.png','icon-192.png','icon-512.png','native-ui.js','mp3-cover.js']);
-protocol.registerSchemesAsPrivileged([{scheme:'fh-library',privileges:{standard:true,secure:true,supportFetchAPI:true}}]);
+protocol.registerSchemesAsPrivileged([{scheme:'fh-library',privileges:{standard:true,secure:true,supportFetchAPI:true,stream:true}}]);
 let win;
 function localSender(event){try{const u=new URL(event.senderFrame.url);return event.sender===win?.webContents&&u.protocol==='fh-library:'&&u.hostname==='desktop'}catch{return false}}
 function safeMp3(value){
@@ -95,6 +97,11 @@ function registerHandlers(){
   if(!localSender(ev)||ev.senderFrame!==ev.sender.mainFrame)throw Error('Solicitud no válida.');
   const {p}=safeMp3(location);return readVerifiedCover(p,id,coverParser);
  });
+ ipcMain.handle('fh:native-open-audio',async(ev,location,id)=>{
+  if(!localSender(ev)||ev.senderFrame!==ev.sender.mainFrame)throw Error('Solicitud no válida.');
+  const {p}=safeMp3(location);return media.open(p,id);
+ });
+ ipcMain.handle('fh:native-release-audio',(ev,url)=>{if(localSender(ev)&&ev.senderFrame===ev.sender.mainFrame)media.release(url)});
  ipcMain.handle('fh:native-read',async(ev,location,id)=>{
   if(!localSender(ev)||typeof id!=='string'||!/^[a-f0-9]{64}$/.test(id))throw Error('Solicitud no válida.');
   const {p,size}=safeMp3(location);if(size>512*1024*1024)throw Error('Archivo demasiado grande.');
@@ -115,6 +122,7 @@ if(!single){app.quit()}else{
  app.whenReady().then(()=>{
   protocol.handle('fh-library',async req=>{
    const u=new URL(req.url),asset=u.pathname.slice(1)||'index.html';
+   if(u.hostname==='desktop'&&/^audio\/[a-f0-9]{48}$/.test(asset))return media.response(req,asset.slice(6));
    if(u.hostname!=='desktop'||!assets.has(asset)||req.method!=='GET')return new Response('Not found',{status:404});
    const ext=path.extname(asset);const type={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.json':'application/json','.png':'image/png','.webp':'image/webp'}[ext]||'application/octet-stream';
    try{const data=await fs.promises.readFile(path.join(uiRoot,asset));return new Response(data,{headers:{'Content-Type':type,'Content-Security-Policy':"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'"} });}catch{return new Response('Not found',{status:404})}
