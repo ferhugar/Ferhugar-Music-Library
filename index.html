@@ -263,6 +263,15 @@ body.column-dragging{cursor:col-resize!important;user-select:none}
 .remove-selection-preview small{color:var(--muted);font-size:calc(11px * var(--font-scale,1.2));white-space:normal;overflow-wrap:anywhere}
 #removeSelectionStatus:empty{display:none}
 #removeSelectionConfirm{color:#ffb1a3;border-color:#aa6057;background:linear-gradient(145deg,#57302f,#2b1d1d)}
+
+/* Keep the sticky column header from covering tracks during keyboard or mouse navigation. */
+.tracks-panel .tablewrap{scroll-padding-top:44px}
+@media(min-width:1000px) and (max-height:850px){
+ body:is([data-view=library],[data-view=favorites]) .collection{grid-template-rows:clamp(72px,13vh,125px) minmax(0,1fr)}
+ body:is([data-view=library],[data-view=favorites]) .facet-list{min-height:0}
+ body:is([data-view=library],[data-view=favorites]) .tracks-panel .tablewrap{min-height:110px}
+ body:is([data-view=library],[data-view=favorites]) .wrap{overflow-y:auto;scrollbar-width:thin}
+}
 </style></head>
 <body data-theme="orange" data-view="library"><div class="app-shell">
 <aside class="sidebar"><div class="sidebar-brand"><img src="fh-icon-192.png" alt="" width="45" height="45"><div><strong>FERHUGAR</strong><small>MUSIC LIBRARY</small></div></div><nav class="side-nav" aria-label="Menú principal"><button type="button" class="nav-link" data-view="home" aria-current="page"><span class="nav-icon" aria-hidden="true">⌂</span><span>Inicio</span></button><button type="button" class="nav-link" data-view="library"><span class="nav-icon" aria-hidden="true">♫</span><span>Biblioteca</span></button><button type="button" class="nav-link" data-view="import"><span class="nav-icon" aria-hidden="true">＋</span><span>Importar música</span></button><button type="button" class="nav-link" data-view="favorites"><span class="nav-icon" aria-hidden="true">★</span><span>Favoritos</span></button><button type="button" class="nav-link" data-view="stats"><span class="nav-icon" aria-hidden="true">▥</span><span>Estadísticas</span></button><button type="button" class="nav-link" data-view="backup"><span class="nav-icon" aria-hidden="true">⇄</span><span>Copias y exportación</span></button><button type="button" class="nav-link" data-view="settings"><span class="nav-icon" aria-hidden="true">⚙</span><span>Ajustes</span></button></nav><div class="rail-foot"><a class="other-app" data-launch-music href="https://ferhugar.github.io/Ferhugar-Music-Premium-Edition./index.html?open=analysis" target="_blank" rel="noopener"><span aria-hidden="true">♫</span> Ferhugar Music <span aria-hidden="true">↗</span></a><small>Premium Edition · 3.3.4</small></div></aside>
