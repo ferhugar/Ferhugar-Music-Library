@@ -1,6 +1,6 @@
 {
   "name": "ferhugar-music-library-desktop",
-  "version": "3.3.1",
+  "version": "3.3.2",
   "description": "Ferhugar Music Library - biblioteca musical de escritorio",
   "author": "Ferhugar",
   "main": "main.cjs",
@@ -18,7 +18,7 @@
     "appId": "es.ferhugar.musiclibrary.desktop",
     "productName": "Ferhugar Music Library",
     "directories": {"output": "dist"},
-    "files": ["main.cjs", "catalog.cjs", "preload.cjs", "updater.cjs", "ui/**/*", "package.json"],
+    "files": ["main.cjs", "catalog.cjs", "cover-file.cjs", "preload.cjs", "updater.cjs", "ui/**/*", "package.json"],
     "win": {"target": ["nsis", "portable"], "icon": "app-icon.ico"},
     "nsis": {
       "artifactName": "Ferhugar-Music-Library-Setup-${version}.exe",

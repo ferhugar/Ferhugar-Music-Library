@@ -2,7 +2,7 @@
 'use strict';
 const e=id=>document.getElementById(id),db=window.FHMusicDB,ui=window.FHLibraryUI,audio=e('libraryAudio');
 const node=(tag,text,cls)=>{const a=document.createElement(tag);if(text!=null)a.textContent=text;if(cls)a.className=cls;return a};
-const files=new Map(),playlistKey='fh-library-playlists-v1',cmp=new Intl.Collator('es',{numeric:true,sensitivity:'base'}).compare;
+const files=new Map(),coverLookups=new Map(),playlistKey='fh-library-playlists-v1',cmp=new Intl.Collator('es',{numeric:true,sensitivity:'base'}).compare;
 let tracks=new Map(),filteredIds=[],lists=[],active='',current='',queue=[],url='',token=0,handleDb;
 const selectedTracks=new Set();let anchorTrack='';const pi=window.FHPlaylistImport;let importDraft=[];const pendingId=x=>typeof x==='string'&&/^pending:[a-z0-9-]+$/i.test(x);const realId=x=>typeof x==='string'&&/^[a-f0-9]{64}$/.test(x);const makeId=()=>crypto.randomUUID?.()||String(Date.now())+'-'+Math.random().toString(36).slice(2);
 function loadLists(){try{const data=JSON.parse(localStorage.getItem(playlistKey)||'{}');lists=Array.isArray(data.lists)?data.lists.map(sanitizeList).filter(Boolean):[];active=lists.some(x=>x.id===data.active)?data.active:lists[0]?.id||''}catch{lists=[];active=''}}
@@ -47,13 +47,27 @@ async function pick(folder){if(picking)return;picking=true;try{
  }else if(!folder&&typeof showOpenFilePicker==='function'){const handles=await showOpenFilePicker(fileOpts);const entries=[];for(const h of handles)entries.push({file:await h.getFile(),handle:h});await ui.loadFiles(entries)}
  else e(folder?'folder':'files').click();
  }catch(err){if(err.name!=='AbortError'){ui.status('Selecciona los archivos con el selector clásico.');e(folder?'folder':'files').click()}}finally{picking=false}}
+// Read the actual MP3 artwork using verified paths or a previously linked file.
+async function extractCover(id,provided=null){
+ const parser=window.FHMP3Cover;if(!parser)throw Error('Lector de carátulas no disponible.');
+ const f=provided||files.get(id);if(f)return db.coverData(await parser.preview(await parser.fromBlob(f)));
+ const row=tracks.get(id)||await db.read(id);if(!row)throw Error('Pista no disponible.');
+ if(window.FHNative?.readCover){const paths=[resolveTrack(id),...(row.paths||[]).map(rb.cleanPath)].filter(p=>p&&/^(?:[a-z]:\/|\/\/)/i.test(p)&&rb.valid(p)&&/\.mp3$/i.test(p));for(const p of [...new Set(paths)]){try{return db.coverData(await parser.preview(await window.FHNative.readCover(windowsPath(p),id)))}catch{}}}
+ const h=await getHandle(id);if(h&&await h.queryPermission({mode:'read'})==='granted'){const local=await h.getFile();if(await db.identity(local)!==id)throw Error('El MP3 cambió.');return db.coverData(await parser.preview(await parser.fromBlob(local)))}
+ throw Error('No se pudo localizar el MP3 original.');
+}
+async function recoverArtwork(id,provided=null){
+ if(coverLookups.has(id))return coverLookups.get(id);
+ const operation=(async()=>{const r=await db.read(id);if(!r)return {state:'missing'};if(r.libraryMeta?.coverAt||db.coverData(r.libraryMeta?.cover))return {state:'retained'};let data;try{data=await extractCover(id,provided)}catch{return {state:'missing'}}if(!data)return {state:'absent'};const out=await db.recoverCover(id,data);if(out.record&&tracks.has(id)){tracks.set(id,out.record);if(current===id)updateCover()}return out})();
+ coverLookups.set(id,operation);try{return await operation}finally{coverLookups.delete(id)}
+}
 function updateCover(){const r=tracks.get(current),img=e('playerCoverImage'),cover=db.coverData(r?.libraryMeta?.cover);img.hidden=!cover;e('playerCoverPlaceholder').hidden=!!cover;e('playerCover').disabled=!r;if(cover){if(img.getAttribute('src')!==cover)img.src=cover}else img.removeAttribute('src');e('playerCover').title=r?'Editar carátula de '+db.values(r).title:'Selecciona una pista para añadir su carátula';}
 e('playerCover').onclick=()=>{if(current&&tracks.has(current))ui.openDetail(current)};
 function titleFor(id){const r=tracks.get(id);return r?db.values(r):null}
 function updateButtons(){const i=queue.indexOf(current);e('playerPrev').disabled=i<=0;e('playerNext').disabled=i<0||i>=queue.length-1}
 function clearAudio(){audio.pause();audio.removeAttribute('src');audio.load();if(url){URL.revokeObjectURL(url);url=''}}
 function missing(){e('playerSubtitle').textContent='Archivo local no vinculado. Localízalo para escuchar.';e('linkAudio').hidden=false}
-async function setAudio(id,f,revision){if(revision!==token||id!==current)return;clearAudio();url=URL.createObjectURL(f);audio.src=url;e('linkAudio').hidden=true;e('playerSubtitle').textContent=titleFor(id)?.artist||f.name;try{await audio.play()}catch{if(revision===token)e('playerSubtitle').textContent='Pulsa el control de reproducción para escuchar.'}}
+async function setAudio(id,f,revision){if(revision!==token||id!==current)return;clearAudio();url=URL.createObjectURL(f);audio.src=url;e('linkAudio').hidden=true;e('playerSubtitle').textContent=titleFor(id)?.artist||f.name;void recoverArtwork(id,f).catch(()=>{});try{await audio.play()}catch{if(revision===token)e('playerSubtitle').textContent='Pulsa el control de reproducción para escuchar.'}}
 async function playTrack(id,source='catalog',existingQueue=false){
  if(!tracks.has(id))return;const revision=++token;current=id;updateCover();if(!existingQueue)queue=(source==='playlist'?selected()?.ids||[]:filteredIds).filter(x=>tracks.has(x));if(!queue.includes(id))queue=[id,...queue];const v=titleFor(id);e('playerTitle').textContent=v.title;e('playerSubtitle').textContent='Abriendo archivo…';e('linkAudio').hidden=true;clearAudio();updateButtons();
  try{let f=files.get(id);if(!f){const h=await getHandle(id);if(h){let p=await h.queryPermission({mode:'read'});if(p==='prompt')p=await h.requestPermission({mode:'read'});if(p==='granted'){f=await h.getFile();if(await db.identity(f)!==id)f=null;else files.set(id,f)}}}if(revision!==token)return;if(f)await setAudio(id,f,revision);else missing()}catch{if(revision===token)missing()}
@@ -129,6 +143,7 @@ function renderSelection(){
  const has=ids.length>0;e('selectionBar').classList.toggle('selected',has);e('selectionSummary').textContent=has?ids.length+' '+(ids.length===1?'pista seleccionada':'pistas seleccionadas'):'Selecciona una pista · Ctrl o Mayús para varias';
  for(const id of ['dragSelected','copySelection','exportSelection','clearSelection','bulkEditTracks','removeSelectedTracks'])e(id).disabled=!has;
  e('selectAllTracks').disabled=!filteredIds.length||ids.length===filteredIds.length;
+ e('recoverCovers').disabled=!filteredIds.length;
 }
 function selectTrack(id,ev){
  if(!tracks.has(id))return;const multi=ev.ctrlKey||ev.metaKey;
@@ -147,6 +162,12 @@ e('clearSelection').onclick=()=>{selectedTracks.clear();anchorTrack='';renderSel
 function selectAllTracks(){selectedTracks.clear();for(const id of filteredIds)if(tracks.has(id))selectedTracks.add(id);anchorTrack=filteredIds[0]||'';renderSelection()}
 e('selectAllTracks').onclick=selectAllTracks;
 
+// Recover artwork for the current selection, or all filtered results.
+const coverDialog=e('coverRecoveryDialog');let coverScope=[],coverScan=false,coverStop=false;
+e('recoverCovers').onclick=()=>{if(coverScan||!e('progress').hidden)return;const chosen=selectionIds();coverScope=(chosen.length?chosen:filteredIds).slice();if(!coverScope.length)return;const missing=coverScope.filter(id=>{const m=tracks.get(id)?.libraryMeta;return !m?.coverAt&&!db.coverData(m?.cover)}).length;e('coverRecoveryScope').textContent=coverScope.length.toLocaleString('es-ES')+' '+(chosen.length?'pistas seleccionadas':'resultados filtrados')+' · '+missing+' sin carátula asignada.';e('coverRecoveryStatus').textContent='';e('coverRecoveryProgress').hidden=true;e('coverRecoveryStart').disabled=!missing;e('coverRecoveryStart').hidden=false;e('coverRecoveryClose').textContent='Cerrar';coverDialog.showModal()};
+e('coverRecoveryClose').onclick=()=>{if(coverScan){coverStop=true;e('coverRecoveryClose').disabled=true;e('coverRecoveryStatus').textContent='Deteniendo al terminar el archivo actual…'}else coverDialog.close()};
+coverDialog.addEventListener('cancel',ev=>{if(coverScan){ev.preventDefault();e('coverRecoveryClose').click()}});
+e('coverRecoveryStart').onclick=async()=>{if(coverScan||!ui.beginCoverScan())return;coverScan=true;coverStop=false;const ids=coverScope.slice(),pr=e('coverRecoveryProgress'),msg=e('coverRecoveryStatus');let found=0,retained=0,absent=0,missing=0,errors=0,done=0;pr.hidden=false;pr.max=ids.length;pr.value=0;e('coverRecoveryStart').hidden=true;e('coverRecoveryClose').textContent='Detener';const summary=()=>`${done} / ${ids.length} · ${found} recuperadas · ${retained} conservadas · ${absent} sin imagen incrustada · ${missing} no localizadas${errors?' · '+errors+' errores':''}`;msg.textContent=summary();try{for(const id of ids){if(coverStop)break;try{const out=await recoverArtwork(id);if(out.state==='found')found++;else if(out.state==='retained')retained++;else if(out.state==='absent')absent++;else missing++}catch{errors++}pr.value=++done;if(!coverStop)msg.textContent=summary();if(done%20===0)await new Promise(r=>setTimeout(r,0))}}finally{coverScan=false;e('coverRecoveryClose').disabled=false;e('coverRecoveryClose').textContent='Cerrar';msg.textContent=(coverStop?'Detenido. ':'Terminado. ')+summary();await ui.endCoverScan()}};
 // Header click targets the requested column, without changing the existing row
 // selection. With no selected rows it explicitly previews all filtered results.
 const bulkDialog=e('bulkEditDialog'),bulkField=e('bulkField'),bulkValue=e('bulkValue'),bulkStatus=e('bulkStatus');
@@ -269,6 +290,6 @@ async function copyForBridge(){const done=await copyPaths(nativePaths);e('native
 e('nativeCopy').onclick=copyForBridge;e('nativeClose').onclick=()=>e('nativeDragDialog').close();
 e('rbCopyPaths').onclick=()=>{updateExport();if(e('rbCopyPaths').disabled)return;savePaths();const paths=exportItems.map(x=>x.path);dialog.close();openNative(paths)};
 
-window.FHLibraryDesk={render,pick,remember,play:playTrack,add,exportLists:()=>JSON.parse(JSON.stringify(lists)),mergeLists};
+window.FHLibraryDesk={render,pick,remember,play:playTrack,extractCover,add,exportLists:()=>JSON.parse(JSON.stringify(lists)),mergeLists};
 loadLists();playlist();renderSelection();updateButtons();ui.refresh();
 })();

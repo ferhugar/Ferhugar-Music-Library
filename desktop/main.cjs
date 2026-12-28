@@ -3,6 +3,8 @@ const {app,BrowserWindow,protocol,ipcMain,nativeImage,shell,session,dialog}=requ
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
 const {createUpdater}=require('./updater.cjs');
 const {attachCatalog}=require('./catalog.cjs');
+const {readVerifiedCover}=require('./cover-file.cjs');
+const coverParser=require('./ui/mp3-cover.js');
 const origin='fh-library://desktop';
 const uiRoot=path.join(__dirname,'ui');
 // Keep catalogue data outside the installation directory, including across portable updates.
@@ -10,7 +12,7 @@ app.setName('Ferhugar Music Library');
 if(process.platform==='win32')app.setAppUserModelId('es.ferhugar.musiclibrary.desktop');
 const profile=path.join(app.getPath('appData'),'FerhugarMusicLibraryDesktop','profile');
 fs.mkdirSync(profile,{recursive:true});app.setPath('userData',profile);
-const assets=new Set(['index.html','music-library-db.js','music-library-ui.js','library-layout.js','rekordbox-export.js','library-desk.js','library-columns.js','playlist-import.js','pwa.js','manifest.json','brand-library.webp','fh-icon-192.png','fh-icon-512.png','icon-192.png','icon-512.png','native-ui.js']);
+const assets=new Set(['index.html','music-library-db.js','music-library-ui.js','library-layout.js','rekordbox-export.js','library-desk.js','library-columns.js','playlist-import.js','pwa.js','manifest.json','brand-library.webp','fh-icon-192.png','fh-icon-512.png','icon-192.png','icon-512.png','native-ui.js','mp3-cover.js']);
 protocol.registerSchemesAsPrivileged([{scheme:'fh-library',privileges:{standard:true,secure:true,supportFetchAPI:true}}]);
 let win;
 function localSender(event){try{const u=new URL(event.senderFrame.url);return event.sender===win?.webContents&&u.protocol==='fh-library:'&&u.hostname==='desktop'}catch{return false}}
@@ -88,6 +90,10 @@ function registerHandlers(){
    const icon=nativeImage.createFromPath(path.join(uiRoot,'fh-icon-192.png')).resize({width:48,height:48});
    ev.sender.startDrag({file:files[0],files,icon});
   }catch(err){dragReply('No se pudo iniciar el arrastre: '+err.message)}
+ });
+ ipcMain.handle('fh:native-cover',async(ev,location,id)=>{
+  if(!localSender(ev)||ev.senderFrame!==ev.sender.mainFrame)throw Error('Solicitud no válida.');
+  const {p}=safeMp3(location);return readVerifiedCover(p,id,coverParser);
  });
  ipcMain.handle('fh:native-read',async(ev,location,id)=>{
   if(!localSender(ev)||typeof id!=='string'||!/^[a-f0-9]{64}$/.test(id))throw Error('Solicitud no válida.');

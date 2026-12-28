@@ -22,6 +22,11 @@ async function main(){
  const db=window.FHMusicDB;const rows=await db.all();assert.equal(rows.length,120);assert.equal(studio.read(id(1)).record,null,'deleted record not resurrected');const m=studio.read(id(2)).record;assert.equal(m.libraryMeta.room,'Attica 2');assert.equal(m.libraryMeta.comment,'Studio note');assert.equal(m.analysis.bpm,149);assert.equal(m.optimization.gain,2);assert.equal(m.overrides.genre,'Trance');assert(m.paths.includes('D:\\music\\2.mp3'));assert(map.has('fh-library-33-shared-migrated-1'));
  put(studio,record(201,{analysis:{at:1000,bpm:138,key:'Cm'},optimization:{checked:true,gain:1.5,role:'copy'}}));await intervals[0]();assert(listeners.includes('fh-library-change'));assert.equal((await db.read(id(201))).analysis.bpm,138);
  await db.bulkEdit([id(200),id(201)],'room','Puzzle');assert.equal(studio.read(id(201)).record.libraryMeta.room,'Puzzle');await db.removeMany([id(200)]);assert.equal(studio.read(id(200)).record,null);
+ // Embedded artwork must not replace manual artwork, including deliberate removal.
+ const embedded='data:image/png;base64,AAAA',manual='data:image/png;base64,BBBB';
+ const result=await db.recoverCover(id(201),embedded);assert.equal(result.state,'found');assert.equal(studio.read(id(201)).record.libraryMeta.cover,embedded);assert.equal(studio.read(id(201)).record.analysis.bpm,138);
+ await db.edit(id(201),{}, {cover:manual});assert.equal((await db.recoverCover(id(201),embedded)).state,'retained');assert.equal(studio.read(id(201)).record.libraryMeta.cover,manual);
+ await db.edit(id(201),{}, {cover:''});assert.equal((await db.recoverCover(id(201),embedded)).state,'retained');assert.equal(studio.read(id(201)).record.libraryMeta.cover,'');
  // Test coexistence with a known older-catalog CAS writer: stale snapshots cannot overwrite changes.
  const stale=studio.read(id(201));await db.bulkEdit([id(201)],'genre','Dance');assert.equal(studio.cas(id(201),stale.rev,stale.record),false);
  assert.equal(studio.read(id(201)).record.overrides.genre,'Dance');

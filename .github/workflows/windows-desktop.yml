@@ -18,6 +18,8 @@ jobs:
           node-version: '24'
       - name: Test shared SQLite catalogue
         run: node desktop/catalog.test.cjs
+      - name: Test embedded MP3 cover extraction
+        run: node desktop/cover-file.test.cjs
       - name: Install build dependencies
         working-directory: desktop
         run: npm install --no-audit --no-fund
@@ -42,6 +44,6 @@ jobs:
           if ($LASTEXITCODE -eq 0) {
             gh release upload $tag $files --clobber
           } else {
-            gh release create $tag $files --target $env:GITHUB_SHA --title "Ferhugar Music Library Desktop $version" --notes "Windows x64. Distinct gold FH vinyl icon for application and installer. Shared native SQLite catalog with Ferhugar Studio Premium 7, automatic migration of existing local records, live analysis and optimization synchronization. Bulk editing of selected tracks and filtered results (room, genre, album, artist, era and other labels), catalogue-only removal of selected tracks with path preview. In-app Windows updater: check, download, verify SHA-256, install and restart. Full-window Premium Centre and native Ferhugar Music launcher. Retains native file drag, playlist import and local catalogue. Existing desktop profile and playlists preserved. Unsigned installer. Import a JSON backup from the browser to migrate existing data."
+            gh release create $tag $files --target $env:GITHUB_SHA --title "Ferhugar Music Library Desktop $version" --notes "Windows x64. Embedded ID3 MP3 artwork extraction on import and playback, bulk recovery and thumbnail display. Distinct gold FH vinyl icon for application and installer. Shared native SQLite catalog with Ferhugar Studio Premium 7, automatic migration of existing local records, live analysis and optimization synchronization. Bulk editing of selected tracks and filtered results (room, genre, album, artist, era and other labels), catalogue-only removal of selected tracks with path preview. In-app Windows updater: check, download, verify SHA-256, install and restart. Full-window Premium Centre and native Ferhugar Music launcher. Retains native file drag, playlist import and local catalogue. Existing desktop profile and playlists preserved. Unsigned installer. Import a JSON backup from the browser to migrate existing data."
           }
           if ($LASTEXITCODE -ne 0) { throw 'Release publication failed.' }

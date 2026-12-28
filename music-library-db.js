@@ -35,7 +35,7 @@ function mergeCatalog(old,r){
  if(!old)return r;
  const newer=(r.updatedAt||0)>(old.updatedAt||0),p=newer?r:old,q=newer?old:r;
  const a=old.libraryMeta||{},b=r.libraryMeta||{},m={...b,...a};
- for(const k of ['room','cover','comment','custom']){const ts=k+'At';if((b[ts]||0)>(a[ts]||0)||(!a[ts]&&!b[ts]&&!(k in a)&&k in b)){m[k]=b[k];m[ts]=b[ts]||0}}
+ for(const k of ['room','cover','comment','custom']){const ts=k+'At';if((b[ts]||0)>(a[ts]||0)||(!a[ts]&&!b[ts]&&!a[k]&&b[k])){m[k]=b[k];m[ts]=b[ts]||0}}
  const oa=old.optimization||{},ob=r.optimization||{},mark=(ob.checkedAt||0)>(oa.checkedAt||0)?ob:oa,verified=(ob.verifiedAt||0)>(oa.verifiedAt||0)?ob:oa;
  const optimization=old.optimization||r.optimization?{...ob,...oa,...verified,...(typeof mark.checked==='boolean'?{checked:mark.checked,checkedAt:mark.checkedAt,manual:mark.manual}:{})}:undefined;
  const analysis=(r.analysis?.at||0)>(old.analysis?.at||0)?r.analysis:old.analysis||r.analysis;
@@ -151,9 +151,11 @@ function values(r){
 async function capture(f,analysis=null){
  if(!f||!/\.mp3$/i.test(f.name))throw Error('Selecciona un MP3.');
  const id=await identity(f),parsed=await tags(f),now=Date.now(),path=clean(f.webkitRelativePath||f.name);
+ let image='';try{const old=await read(id);if(window.FHMP3Cover&&!old?.libraryMeta?.coverAt&&!coverData(old?.libraryMeta?.cover)){image=coverData(await window.FHMP3Cover.preview(await window.FHMP3Cover.fromBlob(f)))}}catch{}
  const fresh={id,name:clean(f.name),size:f.size,lastModified:f.lastModified||0,paths:[path],tags:parsed.tags,frameBitrate:parsed.frameBitrate,exactBitrate:parsed.exact?.kbps||null,vbr:parsed.exact?.vbr||false,mp3Duration:parsed.exact?.duration||null,createdAt:now,updatedAt:now};
  return change(id,old=>{
   const r={...old,...fresh,createdAt:old?.createdAt||now,paths:[...new Set([...(old?.paths||[]),path])].slice(0,40),tags:{...old?.tags,...Object.fromEntries(Object.entries(parsed.tags).filter(([,v])=>v))},overrides:old?.overrides||{},favorite:!!old?.favorite};
+  if(image&&!r.libraryMeta?.coverAt&&!coverData(r.libraryMeta?.cover))r.libraryMeta={...(r.libraryMeta||{}),cover:image,coverSource:'embedded'};
   if(analysis){r.analysis={...(old?.analysis||{}),...Object.fromEntries(Object.entries(analysis).filter(([,v])=>v!==null&&v!==undefined&&v!=='')),at:now}}
   else if(old?.analysis)r.analysis=old.analysis;
   return r;
@@ -164,6 +166,13 @@ async function captureAnalysis(f,t,m,state){
  return capture(f,{bpm:finite(t?.bpm)>0?finite(t.bpm):null,key:keyCode(k)?k:null,lufs:finite(t?.loudness),sample:finite(t?.sample),rms:finite(t?.rms),suggested:finite(t?.suggested),tp:m&&!m.uncertain?finite(m.tp):null,crest:finite(m?.crest),variation:finite(m?.variation),duration:finite(m?.duration),state:clean(state)});
 }
 async function edit(id,overrides,patch={}){return change(id,r=>{if(!r)throw Error('La pista ya no está en el catálogo.');const o={};for(const k of fields)if(Object.prototype.hasOwnProperty.call(overrides,k))o[k]=clean(overrides[k]);const now=Date.now(),m=libraryMeta(r);if(Object.hasOwn(patch,'room')){m.room=clean(patch.room);m.roomAt=now}if(Object.hasOwn(patch,'cover')){if(patch.cover&&!coverData(patch.cover))throw Error('Carátula no válida.');m.cover=coverData(patch.cover);m.coverAt=now}return {...r,overrides:o,libraryMeta:m,updatedAt:now}})}
+// Save only an embedded preview. Manual artwork (including deliberate removal)
+// always takes precedence; re-read the most recent record during CAS retry.
+async function recoverCover(id,data){
+ const image=coverData(data);if(!image)return {state:'absent'};
+ let outcome='missing';const result=await change(id,r=>{if(!r){outcome='missing';return null}if(r.libraryMeta?.coverAt||coverData(r.libraryMeta?.cover)){outcome='retained';return r}outcome='found';return {...r,libraryMeta:{...(r.libraryMeta||{}),cover:image,coverSource:'embedded'}}});
+ return {state:outcome,record:result};
+}
 // Bulk classification updates one field in one transaction. Fetch the latest record
 // before writing so that cover, analysis, paths and other overrides stay intact.
 const bulkFields=['room','genre','album','artist','era','year','title'];
@@ -242,5 +251,5 @@ async function mergeBackup(data){
   if(!old){count++;return r}const merged=mergeCatalog(old,r);if(JSON.stringify(merged)!==JSON.stringify(old))count++;return merged
  })}return count;
 }
-window.FHMusicDB={all,read,identity,capture,captureAnalysis,edit,bulkEdit,bulkFields,favorite,remove,removeMany,mergeBackup,values,coverData,keyCode,id3Key,fields};
+window.FHMusicDB={all,read,identity,capture,captureAnalysis,edit,bulkEdit,bulkFields,favorite,remove,removeMany,mergeBackup,values,coverData,recoverCover,keyCode,id3Key,fields};
 })();
