@@ -8,7 +8,7 @@ for(const name of files)fs.copyFileSync(path.join(root,name),path.join(out,name)
 const patch=(file,changes)=>{const target=path.join(out,file);let s=fs.readFileSync(target,'utf8');for(const [a,b] of changes){assert(s.includes(a),'No se encontró el punto de integración: '+a.slice(0,100));s=s.replace(a,b)}fs.writeFileSync(target,s)};
 patch('index.html',[
  ['</body>','<script src="native-ui.js"></script></body>'],
- ['Comprueba los nombres y las rutas de las pistas seleccionadas. No se borrarán los archivos MP3 de tu ordenador.','Comprueba nombres y rutas. Se quitarán del catálogo compartido de Studio y Music Library, sin borrar los archivos MP3.'],
+ ['Comprueba los nombres y las rutas de las pistas seleccionadas. Se quitarán del catálogo compartido con Studio. No se borrarán los archivos MP3 de tu ordenador.','Comprueba nombres y rutas. Se quitarán del catálogo compartido de Studio y Music Library, sin borrar los archivos MP3.'],
  ['Tu catálogo se comparte con Ferhugar Music en el mismo navegador y perfil. Para otro dispositivo, utiliza una copia JSON.','Studio Premium y Music Library comparten el catálogo SQLite local de Windows. Para el navegador, utiliza una copia JSON.']
 ]);
 const index=path.join(out,'index.html');
@@ -33,3 +33,4 @@ patch('library-desk.js',[
 ]);
 fs.copyFileSync(path.join(__dirname,'native-ui.js'),path.join(out,'native-ui.js'));
 console.log('Native library UI staged successfully.');
+

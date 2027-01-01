@@ -176,13 +176,14 @@ async function recoverCover(id,data){
 // Bulk classification updates one field in one transaction. Fetch the latest record
 // before writing so that cover, analysis, paths and other overrides stay intact.
 const bulkFields=['room','genre','album','artist','era','year','title'];
-async function bulkEdit(ids,field,value){
+async function bulkEdit(ids,field,value,expectedGenre=null){
  if(!bulkFields.includes(field))throw Error('Esta columna no admite edición en bloque.');
  if(!Array.isArray(ids)||ids.some(id=>typeof id!=='string'||!/^[a-f0-9]{64}$/.test(id)))throw Error('Selección no válida.');
  const unique=[...new Set(ids)],val=clean(value);
- if(!unique.length||!val)throw Error('Selecciona pistas e introduce un valor.');
+ const clearGenre=field==='genre'&&val===''&&typeof expectedGenre==='string'&&expectedGenre.length>0;
+ if(!unique.length||(!val&&!clearGenre))throw Error('Selecciona pistas e introduce un valor.');
  if(field==='year'&&!/^\d{4}$/.test(val))throw Error('Introduce un año de cuatro cifras.');
- if(native){await migrate();const result=await native.catalogBulkEdit(unique,field,val);if(result.changed)notify();return result}
+ if(native){await migrate();const result=await native.catalogBulkEdit(unique,field,val,clearGenre?expectedGenre:null);if(result.changed)notify();return result}
  const d=await open(),now=Date.now();
  return new Promise((ok,no)=>{
   const tx=d.transaction(STORE,'readwrite'),store=tx.objectStore(STORE);
@@ -196,7 +197,7 @@ async function bulkEdit(ids,field,value){
      try{
       const r=req.result;
       if(!r)result.missing++;
-      else if(String(values(r)[field]??'')===val)result.unchanged++;
+      else if((clearGenre&&values(r).genre!==expectedGenre)||String(values(r)[field]??'')===val)result.unchanged++;
       else{
        let updated;
        if(field==='room')updated={...r,libraryMeta:{...(r.libraryMeta||{}),room:val,roomAt:now},updatedAt:now};
@@ -253,3 +254,4 @@ async function mergeBackup(data){
 }
 window.FHMusicDB={all,read,identity,capture,captureAnalysis,edit,bulkEdit,bulkFields,favorite,remove,removeMany,mergeBackup,values,coverData,recoverCover,keyCode,id3Key,fields};
 })();
+

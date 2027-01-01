@@ -29,11 +29,11 @@ function facet(panel,countId,selectId,values,field,allLabel,missingLabel){
  const container=e(panel),select=e(selectId),groups=new Map();for(const v of values){const k=v[field]||'';if(!k)continue;groups.set(k,(groups.get(k)||0)+1)}
  const current=select.value,missing=values.filter(v=>!v[field]).length;
  e(countId).textContent=groups.size+' '+(field==='genre'?'géneros':'álbumes');
- container.replaceChildren();const make=(value,label,n)=>{const b=node('button',null,'facet-option');b.type='button';b.setAttribute('aria-pressed',String(current===value));b.append(node('span',label),node('span',String(n)));b.onclick=()=>{if(selectId==='genre')e('album').value='';select.value=value;select.dispatchEvent(new Event('change'))};return b};
+ container.replaceChildren();const make=(value,label,n)=>{const b=node('button',null,'facet-option');b.type='button';b.setAttribute('aria-pressed',String(current===value));b.append(node('span',label),node('span',String(n)));b.onclick=()=>{if(selectId==='genre')e('album').value='';select.value=value;select.dispatchEvent(new Event('change'))};if(field==='genre'&&value){b.title='Botón derecho: opciones del género';b.setAttribute('aria-haspopup','menu');b.addEventListener('contextmenu',ev=>{ev.preventDefault();openGenreMenu(value,b,ev)});b.addEventListener('keydown',ev=>{if(isMenuKey(ev)){ev.preventDefault();openGenreMenu(value,b,ev,true)}})}return b};
  container.append(make('',allLabel,values.length));for(const [v,n] of [...groups].sort((a,b)=>cmp(a[0],b[0])))container.append(make(v,v,n));
  if(missing)container.append(node('p',missing+' '+missingLabel,'note'));
 }
-function render(rows,ids){tracks=new Map(rows.map(r=>[r.id,r]));filteredIds=ids;const vals=rows.map(db.values);facet('genreFacet','genreTotal','genre',vals,'genre','Todos los géneros','sin género');const genre=e('genre').value;facet('albumFacet','albumTotal','album',vals.filter(v=>!genre||v.genre===genre),'album','Todos los álbumes','sin álbum');resolvePending();playlist();renderSelection();updateCover()}
+function render(rows,ids){closeContextMenu();tracks=new Map(rows.map(r=>[r.id,r]));filteredIds=ids;const vals=rows.map(db.values);facet('genreFacet','genreTotal','genre',vals,'genre','Todos los géneros','sin género');const genre=e('genre').value;facet('albumFacet','albumTotal','album',vals.filter(v=>!genre||v.genre===genre),'album','Todos los álbumes','sin álbum');resolvePending();playlist();renderSelection();updateCover()}
 function openHandles(){if(!handleDb)handleDb=new Promise((ok,no)=>{const r=indexedDB.open('FHMusicLibraryPlayback',1);r.onupgradeneeded=()=>r.result.createObjectStore('handles');r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)});return handleDb}
 async function remember(id,file,handle){files.set(id,file);if(!handle)return;try{const d=await openHandles();await new Promise((ok,no)=>{const tx=d.transaction('handles','readwrite');tx.objectStore('handles').put(handle,id);tx.oncomplete=ok;tx.onerror=()=>no(tx.error)})}catch{}}
 async function getHandle(id){try{const d=await openHandles();return await new Promise((ok,no)=>{const r=d.transaction('handles').objectStore('handles').get(id);r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)})}catch{return null}}
@@ -189,13 +189,16 @@ function selectTrack(id,ev){
 const rowFrom=ev=>ev.target.closest('tr[data-track-id]');
 const actionTarget=ev=>ev.target.closest('button,input,select,a,textarea');
 const normalClick=ev=>ev.button===0&&!ev.ctrlKey&&!ev.metaKey&&!ev.shiftKey&&!ev.altKey;
-function holdRefresh(){return Math.max(0,refreshAfter-Date.now())}
+function holdRefresh(){return Math.max(contextMenu.hidden?0:450,refreshAfter-Date.now())}
 function gesturePlay(id,source){const now=Date.now();if(lastGesture?.id===id&&lastGesture.source===source&&now-lastGesture.at<240)return;lastGesture={id,source,at:now};lastClick=null;void playTrack(id,source)}
 function handleClick(id,source,ev){if(!normalClick(ev)){lastClick=null;return}const now=Date.now();refreshAfter=now+650;const previous=lastClick;lastClick={id,source,at:now};if(ev.detail===2||(previous?.id===id&&previous.source===source&&now-previous.at<=500)){ev.preventDefault();gesturePlay(id,source)}}
 function handleDouble(id,source,ev){if(!normalClick(ev))return;ev.preventDefault();gesturePlay(id,source)}
 e('rows').addEventListener('click',ev=>{const tr=rowFrom(ev);if(!tr||actionTarget(ev)){lastClick=null;return}if(normalClick(ev))refreshAfter=Date.now()+650;selectTrack(tr.dataset.trackId,ev);handleClick(tr.dataset.trackId,'catalog',ev)});
 e('rows').addEventListener('dblclick',ev=>{const tr=rowFrom(ev);if(!tr||actionTarget(ev))return;handleDouble(tr.dataset.trackId,'catalog',ev)});
+e('rows').addEventListener('contextmenu',ev=>{const tr=rowFrom(ev);if(!tr)return;ev.preventDefault();openTrackMenu(tr,ev)});
 e('rows').addEventListener('keydown',ev=>{const tr=rowFrom(ev);if(!tr||ev.target!==tr)return;
+ if(isMenuKey(ev)){ev.preventDefault();openTrackMenu(tr,ev,true);return}
+ if(ev.key==='Delete'&&!ev.ctrlKey&&!ev.metaKey&&!ev.shiftKey&&!ev.altKey){ev.preventDefault();if(!ev.repeat){if(!selectedTracks.has(tr.dataset.trackId))selectTrack(tr.dataset.trackId,{});openRemoveSelection()}return}
  if(ev.key==='Enter'&&!ev.ctrlKey&&!ev.metaKey&&!ev.shiftKey&&!ev.altKey){ev.preventDefault();if(!ev.repeat){selectTrack(tr.dataset.trackId,ev);void playTrack(tr.dataset.trackId,'catalog')}}
  else if(ev.key===' '||ev.key==='Enter'){ev.preventDefault();selectTrack(tr.dataset.trackId,ev)}
  else if((ev.ctrlKey||ev.metaKey)&&ev.key.toLowerCase()==='a'){ev.preventDefault();selectAllTracks()}
@@ -262,10 +265,10 @@ e('bulkEditForm').onsubmit=async ev=>{
 // Preview the exact selected record(s), including registered paths to
 // distinguish versions that share a title. The physical files stay untouched.
 const removeDialog=e('removeSelectionDialog');let removalIds=[],removing=false;
-e('removeSelectedTracks').onclick=()=>{
+function openRemoveSelection(ids=selectionIds(),genre=''){
  if(removing||!e('progress').hidden){ui.status('Espera a que termine la operación en curso.',true);return}
- removalIds=selectionIds().slice();if(!removalIds.length)return;
- e('removeSelectionCount').textContent=countText(removalIds.length)+' seleccionada'+(removalIds.length===1?'':'s');
+ removalIds=[...new Set(ids)].filter(id=>tracks.has(id));if(!removalIds.length)return;
+ e('removeSelectionCount').textContent=(genre?'Género «'+genre+'»: ':'')+countText(removalIds.length)+' seleccionada'+(removalIds.length===1?'':'s');
  e('removeSelectionStatus').textContent='';
  e('removeSelectionConfirm').textContent='Quitar '+countText(removalIds.length);
  const preview=e('removeSelectionPreview');preview.replaceChildren();
@@ -277,7 +280,8 @@ e('removeSelectedTracks').onclick=()=>{
  }
  if(removalIds.length>100)preview.append(node('p','Y '+countText(removalIds.length-100)+' más.','note'));
  removeDialog.showModal();
-};
+}
+e('removeSelectedTracks').onclick=()=>openRemoveSelection();
 e('removeSelectionCancel').onclick=()=>{if(!removing)removeDialog.close()};
 removeDialog.addEventListener('cancel',ev=>{if(removing)ev.preventDefault()});
 e('removeSelectionConfirm').onclick=async()=>{
@@ -292,6 +296,77 @@ e('removeSelectionConfirm').onclick=async()=>{
  }catch(err){e('removeSelectionStatus').textContent='No se quitaron las pistas: '+err.message}
  finally{removing=false;e('removeSelectionConfirm').disabled=e('removeSelectionCancel').disabled=false;e('progress').hidden=true;e('stop').hidden=false}
 };
+
+// Desktop-style context menus. A right-click on a selected row retains the
+// multi-selection; a right-click on any other row targets that row alone.
+const contextMenu=e('libraryContextMenu');let contextTarget=null;
+function isMenuKey(ev){return ev.key==='ContextMenu'||(ev.shiftKey&&ev.key==='F10')}
+function closeContextMenu(restore=false){if(contextMenu.hidden)return;contextMenu.hidden=true;const target=contextTarget;contextTarget=null;if(restore)target?.focus({preventScroll:true})}
+function showContextMenu(target,ev,keyboard,actions){
+ closeContextMenu();contextTarget=target;contextMenu.replaceChildren();
+ for(const [id,label,fn,danger] of actions){
+  const b=node('button',label,danger?'context-danger':'');b.id=id;b.type='button';b.setAttribute('role','menuitem');b.onclick=()=>{closeContextMenu(true);fn()};contextMenu.append(b);
+ }
+ contextMenu.hidden=false;contextMenu.style.left='0px';contextMenu.style.top='0px';
+ const bounds=contextMenu.getBoundingClientRect(),r=target.getBoundingClientRect(),x=keyboard?r.left:ev.clientX,y=keyboard?r.bottom:ev.clientY;
+ contextMenu.style.left=Math.max(4,Math.min(x||0,window.innerWidth-bounds.width-4))+'px';
+ contextMenu.style.top=Math.max(4,Math.min(y||0,window.innerHeight-bounds.height-4))+'px';
+ contextMenu.children[0]?.focus({preventScroll:true});
+}
+function openTrackMenu(tr,ev,keyboard=false){
+ const id=tr.dataset.trackId;if(!tracks.has(id))return;lastClick=null;
+ if(!selectedTracks.has(id))selectTrack(id,{});else showPreview(id);
+ const ids=selectionIds(),count=ids.length;
+ showContextMenu(tr,ev,keyboard,[
+  ['contextPlay','Reproducir',()=>playTrack(id,'catalog')],
+  ['contextEdit','Editar ficha',()=>ui.openDetail(id)],
+  ['contextAdd','Añadir a lista',()=>add(id)],
+  ['contextRemove',count>1?'Quitar '+countText(count)+' del catálogo…':'Quitar pista del catálogo…',()=>openRemoveSelection(ids),true]
+ ]);
+}
+function genreIds(genre){return [...tracks.values()].filter(r=>db.values(r).genre===genre).map(r=>r.id)}
+function openGenreMenu(genre,target,ev,keyboard=false){
+ const ids=genreIds(genre);if(!ids.length)return;
+ showContextMenu(target,ev,keyboard,[
+  ['contextClearGenre','Quitar género (conservar pistas)…',()=>openClearGenre(genre,ids)],
+  ['contextRemoveGenreTracks','Quitar sus '+countText(ids.length)+' del catálogo…',()=>openRemoveSelection(ids,genre),true]
+ ]);
+}
+document.addEventListener('pointerdown',ev=>{if(!contextMenu.hidden&&!contextMenu.contains(ev.target))closeContextMenu()});
+document.addEventListener('keydown',ev=>{if(!contextMenu.hidden&&ev.key==='Escape'){ev.preventDefault();closeContextMenu(true)}});
+contextMenu.addEventListener('keydown',ev=>{
+ const items=[...contextMenu.children],i=items.indexOf(ev.target);
+ if(ev.key==='ArrowDown'||ev.key==='ArrowUp'){ev.preventDefault();items[(i+(ev.key==='ArrowDown'?1:items.length-1))%items.length]?.focus()}
+ else if(ev.key==='Home'||ev.key==='End'){ev.preventDefault();items[ev.key==='Home'?0:items.length-1]?.focus()}
+ else if(ev.key==='Tab')closeContextMenu(true);
+});
+window.addEventListener('blur',()=>closeContextMenu());
+window.addEventListener('resize',()=>closeContextMenu());
+document.addEventListener('scroll',ev=>{if(!contextMenu.contains(ev.target))closeContextMenu()},true);
+
+const genreDialog=e('clearGenreDialog');let genreScope=null,genreWorking=false;
+function openClearGenre(genre,ids){
+ if(genreWorking||!e('progress').hidden){ui.status('Espera a que termine la operación en curso.',true);return}
+ const matching=ids.filter(id=>tracks.has(id)&&db.values(tracks.get(id)).genre===genre);if(!matching.length)return;
+ genreScope={genre,ids:matching};e('clearGenreScope').textContent='«'+genre+'» · '+countText(matching.length);
+ e('clearGenreStatus').textContent='';e('clearGenreConfirm').textContent='Quitar género';genreDialog.showModal();
+}
+e('clearGenreCancel').onclick=()=>{if(!genreWorking)genreDialog.close()};
+genreDialog.addEventListener('cancel',ev=>{if(genreWorking)ev.preventDefault()});
+e('clearGenreConfirm').onclick=async()=>{
+ if(!genreScope||genreWorking||!e('progress').hidden)return;
+ const {genre,ids}=genreScope;genreWorking=true;e('clearGenreConfirm').disabled=e('clearGenreCancel').disabled=true;
+ e('clearGenreStatus').textContent='Actualizando género…';e('progress').hidden=false;e('progressText').textContent='Actualizando catálogo…';e('progressBar').removeAttribute('value');e('stop').hidden=true;
+ try{
+  const result=await db.bulkEdit(ids,'genre','',genre);
+  genreDialog.close();
+  if(e('genre').value===genre){e('genre').value='';e('album').value=''}
+  await ui.refresh();
+  ui.status('Género «'+genre+'» quitado de '+countText(result.changed)+'. Las canciones y los MP3 se conservan.'+(result.unchanged||result.missing?' · '+(result.unchanged+result.missing)+' fichas ya cambiadas o no disponibles.':''));
+ }catch(err){e('clearGenreStatus').textContent='No se pudo quitar el género: '+err.message}
+ finally{genreWorking=false;e('clearGenreConfirm').disabled=e('clearGenreCancel').disabled=false;e('progress').hidden=true;e('stop').hidden=false}
+};
+
 function resolveTrack(id){const r=tracks.get(id);if(!r)return'';const p=manualPaths[id]||rb.resolve(rb.split(r),roots);return rb.valid(p)&&/\.mp3$/i.test(p)?p:''}
 function nativeTrackPaths(id,row){return [...new Set([resolveTrack(id),...(row?.paths||[]).map(rb.cleanPath)].filter(p=>p&&/^(?:[a-z]:\/|\/\/)/i.test(p)&&rb.valid(p)&&/\.mp3$/i.test(p)))]}
 function windowsPath(p){return /^[A-Za-z]:\//.test(p)||p.startsWith('//')?p.replace(/\//g,'\\'):p}
@@ -337,3 +412,4 @@ e('rbCopyPaths').onclick=()=>{updateExport();if(e('rbCopyPaths').disabled)return
 window.FHLibraryDesk={render,pick,remember,play:playTrack,extractCover,holdRefresh,add,exportLists:()=>JSON.parse(JSON.stringify(lists)),mergeLists};
 loadLists();playlist();renderSelection();updateButtons();ui.refresh();
 })();
+

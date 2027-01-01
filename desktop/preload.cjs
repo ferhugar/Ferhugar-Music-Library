@@ -6,7 +6,7 @@ if(process.isMainFrame){
   catalogRead:id=>ipcRenderer.invoke('fh:catalog-read',id),
   catalogCAS:(id,rev,record)=>ipcRenderer.invoke('fh:catalog-cas',id,rev,record),
   catalogVersion:()=>ipcRenderer.invoke('fh:catalog-version'),
-  catalogBulkEdit:(ids,field,value)=>ipcRenderer.invoke('fh:catalog-bulk-edit',ids,field,value),
+  catalogBulkEdit:(ids,field,value,expectedGenre=null)=>ipcRenderer.invoke('fh:catalog-bulk-edit',ids,field,value,expectedGenre),
   catalogRemoveMany:ids=>ipcRenderer.invoke('fh:catalog-remove-many',ids),
   pathForFile(file){try{return webUtils.getPathForFile(file)||''}catch{return ''}},
   startDrag(paths){if(Array.isArray(paths))ipcRenderer.send('fh:native-drag',paths)},
@@ -25,3 +25,4 @@ if(process.isMainFrame){
   onStatus(fn){if(typeof fn==='function')ipcRenderer.on('fh:native-status',(_event,text)=>fn(String(text)))}
  }));
 }
+

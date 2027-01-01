@@ -1,6 +1,6 @@
 {
   "name": "ferhugar-music-library-desktop",
-  "version": "3.3.4",
+  "version": "3.3.5",
   "description": "Ferhugar Music Library - biblioteca musical de escritorio",
   "author": "Ferhugar",
   "main": "main.cjs",
@@ -34,3 +34,4 @@
     "portable": {"artifactName": "Ferhugar-Music-Library-Portable-${version}.exe"}
   }
 }
+

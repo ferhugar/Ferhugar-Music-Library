@@ -30,6 +30,14 @@ async function main(){
  // Test coexistence with a known older-catalog CAS writer: stale snapshots cannot overwrite changes.
  const stale=studio.read(id(201));await db.bulkEdit([id(201)],'genre','Dance');assert.equal(studio.cas(id(201),stale.rev,stale.record),false);
  assert.equal(studio.read(id(201)).record.overrides.genre,'Dance');
+ // Clearing a genre writes an explicit empty override, preserving ID3 and other
+ // metadata; concurrently reclassified or removed records must not be changed.
+ assert.throws(()=>lib.bulkEdit([id(201)],'genre',''));
+ const before=studio.read(id(201)).record, generation=studio.version();
+ assert.deepEqual(await db.bulkEdit([id(201),id(2),id(200)],'genre','','Dance'),{total:3,changed:1,unchanged:1,missing:1});
+ const after=studio.read(id(201)).record;assert.equal(db.values(after).genre,'');assert.equal(after.tags.genre,before.tags.genre);assert.deepEqual(after.analysis,before.analysis);assert.deepEqual(after.libraryMeta,before.libraryMeta);assert.deepEqual(after.paths,before.paths);assert.equal(studio.read(id(2)).record.overrides.genre,'Trance');assert.equal(studio.version(),generation+1);
+ console.log('PASS: genre clearing preserves songs, original tags and analysis; concurrently changed records untouched');
  console.log('PASS: shared SQLite, 120-track transaction, migration, tombstones, preservation, live refresh, stale CAS and bidirectional edits');
 }
 main().catch(e=>{console.error(e);process.exitCode=1}).finally(()=>{lib.close();studio.close();fs.rmSync(dir,{recursive:true,force:true})});
+
