@@ -29,7 +29,7 @@ function facet(panel,countId,selectId,values,field,allLabel,missingLabel){
  const container=e(panel),select=e(selectId),groups=new Map();for(const v of values){const k=v[field]||'';if(!k)continue;groups.set(k,(groups.get(k)||0)+1)}
  const current=select.value,missing=values.filter(v=>!v[field]).length;
  e(countId).textContent=groups.size+' '+(field==='genre'?'géneros':'álbumes');
- container.replaceChildren();const make=(value,label,n)=>{const b=node('button',null,'facet-option');b.type='button';b.setAttribute('aria-pressed',String(current===value));b.append(node('span',label),node('span',String(n)));b.onclick=()=>{if(selectId==='genre')e('album').value='';select.value=value;select.dispatchEvent(new Event('change'))};if(field==='genre'&&value){b.title='Botón derecho: opciones del género';b.setAttribute('aria-haspopup','menu');b.addEventListener('contextmenu',ev=>{ev.preventDefault();openGenreMenu(value,b,ev)});b.addEventListener('keydown',ev=>{if(isMenuKey(ev)){ev.preventDefault();openGenreMenu(value,b,ev,true)}})}return b};
+ container.replaceChildren();const make=(value,label,n)=>{const b=node('button',null,'facet-option');b.type='button';b.setAttribute('aria-pressed',String(current===value));b.append(node('span',label),node('span',String(n)));b.onclick=()=>{if(selectId==='genre')e('album').value='';select.value=value;select.dispatchEvent(new Event('change'))};if(field==='genre'&&value){b.title='Botón derecho: opciones del género';b.dataset.genre=value;b.setAttribute('aria-haspopup','menu');b.addEventListener('contextmenu',ev=>{ev.preventDefault();openGenreMenu(value,b,ev)});b.addEventListener('keydown',ev=>{if(isMenuKey(ev)){ev.preventDefault();openGenreMenu(value,b,ev,true)}})}return b};
  container.append(make('',allLabel,values.length));for(const [v,n] of [...groups].sort((a,b)=>cmp(a[0],b[0])))container.append(make(v,v,n));
  if(missing)container.append(node('p',missing+' '+missingLabel,'note'));
 }
@@ -342,7 +342,8 @@ contextMenu.addEventListener('keydown',ev=>{
 });
 window.addEventListener('blur',()=>closeContextMenu());
 window.addEventListener('resize',()=>closeContextMenu());
-document.addEventListener('scroll',ev=>{if(!contextMenu.contains(ev.target))closeContextMenu()},true);
+// Close on deliberate wheel scrolling, not on asynchronous focus/layout scroll events.
+document.addEventListener('wheel',ev=>{if(!contextMenu.contains(ev.target))closeContextMenu()},true);
 
 const genreDialog=e('clearGenreDialog');let genreScope=null,genreWorking=false;
 function openClearGenre(genre,ids){
